@@ -1,0 +1,74 @@
+*{box-sizing:border-box;margin:0}
+html,body,#app{height:100%}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--ui);overflow:hidden;min-width:640px;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+::selection{background:var(--amber);color:var(--on-amber)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--line2);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.mono{font-family:var(--mono);font-size:11px}
+kbd{font:500 9.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--line2);border-radius:4px;color:var(--faint);background:var(--bg);white-space:nowrap}
+
+/* Buttons: one system, four levels of emphasis (pri > btn > ghost > ib icon-only). */
+.btn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);font-weight:500;font-size:12.5px;white-space:nowrap;transition:background .12s,border-color .12s,color .12s}
+.btn:hover{background:var(--panel2);border-color:var(--line3)}
+.btn .ic{color:var(--dim)}
+.btn:hover .ic{color:var(--ink)}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:var(--on-amber);font-weight:650}
+.btn.pri .ic{color:inherit}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn.ghost{border-color:transparent;background:none}
+.btn.ghost:hover{background:var(--hover)}
+.btn.sm{height:26px;padding:0 9px;font-size:12px;gap:6px}
+.btn.danger:hover{color:var(--red);border-color:color-mix(in srgb,var(--red) 50%,transparent)}
+.btn.danger:hover .ic{color:var(--red)}
+.btn.on{border-color:var(--amber-line);color:var(--amber)}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.ib{width:30px;height:30px;padding:0;display:inline-grid;place-items:center;flex:none;border-radius:7px;color:var(--dim);transition:background .12s,color .12s}
+.ib:hover{background:var(--hover);color:var(--ink)}
+.ib.on{color:var(--amber);background:var(--amber-soft)}
+.ib.xs{width:22px;height:22px;border-radius:5px}
+.ib[disabled]{opacity:.35;pointer-events:none}
+/* Joined button group (sync, undo/redo). */
+.grp{display:inline-flex;align-items:stretch;height:30px;border:1px solid var(--line2);border-radius:8px;background:var(--panel);overflow:hidden;flex:none}
+.grp>button{display:flex;align-items:center;gap:6px;padding:0 10px;border-right:1px solid var(--line2);color:var(--dim);font-weight:500;font-size:12.5px;white-space:nowrap}
+.grp>button:last-child{border-right:0}
+.grp>button:hover{background:var(--panel2);color:var(--ink)}
+.grp>button.icon{padding:0 8px}
+.grp>button.pri{background:var(--amber);color:var(--on-amber);font-weight:650}
+.grp>button.pri:hover{filter:brightness(1.07)}
+.grp>button[disabled]{opacity:.4;pointer-events:none}
+.grp .n{font:600 10px var(--mono)}
+/* Segmented control. */
+.seg{display:inline-flex;padding:2px;gap:2px;border-radius:8px;background:var(--bg);border:1px solid var(--line2)}
+.seg>button{display:flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:6px;color:var(--faint);font-size:12px;font-weight:500;white-space:nowrap}
+.seg>button:hover:not([disabled]){color:var(--ink)}
+.seg>button.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 2px rgba(0,0,0,.35)}
+.seg>button[disabled]{opacity:.35;cursor:default}
+.cnt{font:600 9.5px/1 var(--mono);padding:3px 6px;border-radius:99px;background:var(--panel2);color:var(--dim)}
+.cnt.acc{background:var(--amber);color:var(--on-amber)}
+.cnt.red{background:var(--red);color:#fff}
+/* Text field with a leading icon. */
+.field{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--faint)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink)}
+.field:focus-within{border-color:var(--amber-line);box-shadow:0 0 0 3px var(--amber-soft)}
+/* Ref chips (branch, remote, tag, HEAD). */
+.chip{display:inline-flex;align-items:center;gap:4px;height:19px;max-width:min(240px,100%);padding:0 7px;border-radius:5px;font:500 10.5px/1 var(--mono);border:1px solid var(--line3);color:var(--dim);background:var(--panel);flex:none;white-space:nowrap;overflow:hidden}
+.chip.head{background:var(--amber);border-color:var(--amber);color:var(--on-amber);font-weight:600}
+.chip.local{border-color:color-mix(in srgb,var(--cyan) 45%,transparent);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 8%,transparent)}
+.chip.remote{color:var(--faint)}
+.chip.tag{border-color:color-mix(in srgb,var(--violet) 45%,transparent);color:var(--violet);background:color-mix(in srgb,var(--violet) 8%,transparent)}
+/* Branch label used by the rebase board and conflict columns. */
+.sign{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px 0 3px;border:1px solid var(--line3);border-radius:6px;background:var(--panel);font:500 11px var(--mono);white-space:nowrap}
+.sign b{background:var(--amber);color:var(--on-amber);border-radius:4px;padding:2px 5px;font:600 9.5px var(--mono)}
+.sign .ab{color:var(--amber)}
+:root[data-idle] *,:root[data-idle] *::before,:root[data-idle] *::after{animation-play-state:paused!important}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+[data-density='compact'] .btn{height:26px;padding:0 8px}
+[data-density='compact'] .side .srow{height:24px}
+[data-density='compact'] .body{line-height:1.35}
+
+/* Concept A: panels are cards; the one holding focus gets the accent border. */
+.side:focus-within,.files:focus-within,.list-col:focus-within,.detail:focus-within,.diffwrap:focus-within{border-color:var(--amber-line)!important}

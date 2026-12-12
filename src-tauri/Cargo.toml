@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [".", "crates/gt-core", "crates/gt-git", "crates/gt-testkit"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ts-rs = { version = "11", features = ["serde-compat"] }
+gt-core = { path = "crates/gt-core" }
+gt-git = { path = "crates/gt-git" }
+gt-testkit = { path = "crates/gt-testkit" }
+
+[package]
+name = "lazier-git"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "LazierGit: a lazygit-parity git client"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gt-core.workspace = true
+gt-git.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+notify = "8"
+notify-debouncer-mini = "0.6"
+
+# Same versions Tauri's WebView2 runtime uses, so its controller type is the one we call.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+overflow-checks = true

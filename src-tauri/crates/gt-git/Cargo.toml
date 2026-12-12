@@ -1,0 +1,16 @@
+[package]
+name = "gt-git"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gt-core.workspace = true
+getrandom = "0.3"
+serde_json.workspace = true
+sha2 = "0.10"
+toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
+serde.workspace = true
+
+[dev-dependencies]
+gt-testkit.workspace = true
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-portable/
+src-tauri/target/
+src-tauri/gen/
+*.exe
+*.msi
+
+# ts-rs writes a duplicate of the bindings here during cargo test; src/lib/ipc/bindings is the copy the app uses
+src-tauri/src/lib/
+
+# Development docs and mockups (keep only the user-facing config schema)
+mockups/
+docs/*
+!docs/lazier-git.schema.json
+
+# Local dev tooling / scratch (dev.ps1 is tracked)
+.claude/
+dev.cmd
+showcase.py
+__pycache__/
+
+# Logs, OS and editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

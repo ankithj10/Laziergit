@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "lazier-git.toml",
+  "title": "LazierGit settings file (lazier-git.toml / .lazier-git.toml)",
+  "description": "Layers, lowest first: <app config dir>/lazier-git.toml, .lazier-git.toml in each directory above the repository (outermost first), <repo>/.git/lazier-git.toml. Only these keys are read; unknown keys are ignored with a warning.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "theme": { "enum": ["system", "dark", "light"] },
+    "diffContext": { "enum": [0, 3, 10, 25] },
+    "diffIgnoreWhitespace": { "type": "boolean" },
+    "showCommandLog": { "type": "boolean" },
+    "diffMode": { "enum": ["unified", "split"] },
+    "wordDiff": { "type": "boolean" },
+    "layout": { "enum": ["landscape", "portrait"] },
+    "density": { "enum": ["comfortable", "compact"] },
+    "sidebar": { "enum": ["left", "right", "hidden"] },
+    "sidebarWidth": { "type": "integer", "minimum": 180, "maximum": 480 },
+    "editor": { "type": "string", "pattern": "^[a-z0-9+-]{1,30}$" },
+    "showPrState": { "type": "boolean" },
+    "autoFetch": { "type": "boolean" },
+    "autoFetchInterval": { "enum": [60, 180, 300, 900] },
+    "themeColors": { "type": "object", "additionalProperties": { "type": "string" } },
+    "authorColors": { "type": "object", "additionalProperties": { "type": "string" } },
+    "branchColors": { "type": "array" }
+  }
+}

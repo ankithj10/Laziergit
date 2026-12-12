@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Deny-by-default: own commands, events, and the folder-open dialog only.",
+  "windows": ["main"],
+  "permissions": ["core:event:default", "core:window:default", "core:window:allow-start-dragging", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close", "dialog:allow-open"]
+}

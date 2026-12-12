@@ -1,0 +1,102 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      - name: Rust format, lint, test (includes the performance budgets)
+        working-directory: src-tauri
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace --locked
+      - name: Bindings are up to date
+        shell: bash
+        run: git diff --exit-code -- src/lib/ipc/bindings src-tauri/src/lib/ipc/bindings
+      - name: Dependency audit
+        shell: bash
+        run: |
+          pnpm audit --prod
+          cargo install cargo-audit --locked
+          (cd src-tauri && cargo audit)
+
+  portable:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      # Portable build: a single exe, no installer. It keeps all settings in a `data` folder beside
+      # itself and needs Windows 11 (WebView2 is part of the OS) and git on PATH.
+      - name: Build portable exe
+        run: pnpm tauri build --no-bundle
+      # Signing: the certificate thumbprint comes from a repository secret, so no signing identity is
+      # stored in the repository. Without the secret the exe is unsigned (fine for testing, not for distribution).
+      - name: Sign exe
+        if: env.WINDOWS_CERT_THUMBPRINT != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERT_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -like '*x64*' | Select-Object -Last 1).FullName
+          & $signtool sign /sha1 $env:WINDOWS_CERT_THUMBPRINT /fd sha256 /tr $env:WINDOWS_TIMESTAMP_URL /td sha256 src-tauri/target/release/lazier-git.exe
+      - name: Assemble portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force LazierGit | Out-Null
+          Copy-Item src-tauri/target/release/lazier-git.exe LazierGit/LazierGit.exe
+          Compress-Archive -Path LazierGit -DestinationPath LazierGit-portable.zip
+      - name: Size budget (20 MB) and SHA-256
+        shell: pwsh
+        run: |
+          if ((Get-Item LazierGit-portable.zip).Length -gt 20MB) { Write-Error "LazierGit-portable.zip is over 20 MB"; exit 1 }
+          Get-FileHash -Algorithm SHA256 LazierGit-portable.zip, LazierGit/LazierGit.exe | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazier-git-portable
+          path: LazierGit-portable.zip
