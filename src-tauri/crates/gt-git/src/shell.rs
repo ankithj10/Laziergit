@@ -72,6 +72,7 @@ impl Git {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
+        crate::runner::own_process_group(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| {
             record(None, &e.to_string());
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -99,7 +100,8 @@ impl Git {
             if let Some((why, err)) = stop {
                 crate::runner::kill_tree(&mut child);
                 let _ = child.wait();
-                let _ = (out_thread.join(), err_thread.join());
+                // The reader threads are left to finish alone. On Windows a process started by bash can
+                // outlive the tree kill and hold the pipes open, and the output is discarded anyway.
                 record(None, why);
                 return Err(err);
             }
@@ -153,6 +155,17 @@ mod tests {
         let t = Instant::now();
         assert!(git
             .run_shell(&dir, "sleep 30", Duration::from_millis(300), &OpControl::default())
+            .is_err());
+        assert!(t.elapsed() < Duration::from_secs(10));
+        // Here `sleep` is a child of bash, so killing bash alone would leave it holding the pipes.
+        let t = Instant::now();
+        assert!(git
+            .run_shell(
+                &dir,
+                "sleep 30; true",
+                Duration::from_millis(300),
+                &OpControl::default()
+            )
             .is_err());
         assert!(t.elapsed() < Duration::from_secs(10));
         // `cat` sees closed stdin and returns at once.

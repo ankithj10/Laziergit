@@ -329,6 +329,7 @@ impl Git {
                 .env(crate::askpass::ENV_ADDR, &a.addr)
                 .env(crate::askpass::ENV_TOKEN, &a.token);
         }
+        own_process_group(&mut cmd);
         let started = Instant::now();
         let mut child = cmd.spawn().map_err(|e| {
             self.record(&args, cwd, started, None, &e.to_string());
@@ -400,7 +401,16 @@ impl Git {
     }
 }
 
+/// Lets [`kill_tree`] reach a command's descendants on Unix. Windows finds them by parent process.
+pub(crate) fn own_process_group(cmd: &mut Command) {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(cmd, 0);
+    #[cfg(not(unix))]
+    let _ = cmd;
+}
+
 /// Terminate git and everything it spawned (ssh, credential helpers, remote-https).
+/// The command must have been prepared with [`own_process_group`].
 pub(crate) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
     {
@@ -411,6 +421,12 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+    }
+    // A negative pid signals the whole group. Survivors would hold the output pipes open.
+    #[cfg(unix)]
+    // SAFETY: `kill` takes plain integers, and the unreaped child keeps its group id from being reused.
+    unsafe {
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
     }
     let _ = child.kill();
 }

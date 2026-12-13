@@ -44,7 +44,8 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace --locked
+          # Run every test binary, so one failure does not hide the next.
+          cargo test --workspace --locked --no-fail-fast
       - name: Bindings are up to date
         shell: bash
         run: git diff --exit-code -- src/lib/ipc/bindings src-tauri/src/lib/ipc/bindings

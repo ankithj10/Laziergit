@@ -11,6 +11,9 @@ sha2 = "0.10"
 toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
 serde.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 gt-testkit.workspace = true
 proptest = { version = "1", default-features = false, features = ["std"] }
