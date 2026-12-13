@@ -25,6 +25,9 @@
   import CommandLog from './lib/ui/CommandLog.svelte';
   import Palette from './lib/ui/Palette.svelte';
   import NewBranch from './lib/ui/NewBranch.svelte';
+  import NewTag from './lib/ui/NewTag.svelte';
+  import NewRemote from './lib/ui/NewRemote.svelte';
+  import NewStash from './lib/ui/NewStash.svelte';
   import MenuHost from './lib/ui/MenuHost.svelte';
   import Sidebar from './lib/ui/Sidebar.svelte';
   import { layout } from './lib/stores/layout.svelte';
@@ -321,7 +324,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
       // Plain-letter shortcuts must not fire while typing; ctrl combos always do.
       if (typing && !(e.ctrlKey || e.metaKey)) return;
-      if (paletteOpen || layout.newBranchOpen || menu.current || confirmDialog.current || environments.editing || auth.current || keymap.capturing) return;
+      if (paletteOpen || layout.dialog || menu.current || confirmDialog.current || environments.editing || auth.current || keymap.capturing) return;
       dispatchKey(e, contextOf(e.target));
     };
     // Suppress the native browser context menu app-wide. Custom menus handle their own
@@ -422,7 +425,10 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
 <EnvironmentDialog />
 {#if repo.timeOpen && repo.status}<TimeMachine />{/if}
 {#if paletteOpen}<Palette onclose={() => (paletteOpen = false)} />{/if}
-{#if layout.newBranchOpen}<NewBranch onclose={() => (layout.newBranchOpen = false)} />{/if}
+{#if layout.dialog}
+  {@const Popup = { branch: NewBranch, tag: NewTag, remote: NewRemote, stash: NewStash }[layout.dialog]}
+  <Popup onclose={() => (layout.dialog = null)} />
+{/if}
 {#if repo.toast}<div class="toast" role="status">{repo.toast}</div>{/if}
 
 <style>

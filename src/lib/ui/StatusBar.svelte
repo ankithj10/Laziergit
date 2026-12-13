@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { brand } from '../brand';
   import { ipc, type RepoMeta } from '../ipc';
   import { formatKey } from '../keymap/bindings';
   import { focusCtx, hintsFor, keymap } from '../keymap/actions.svelte';
@@ -51,6 +52,7 @@
     {/if}
     <span>git <b>{meta.git_version}</b></span>
   {/if}
+  <span>{brand.name} <b>{__APP_VERSION__}</b></span>
   {#if repo.root}
     <button class="sb" class:on={shell.open} aria-pressed={shell.open} onclick={() => shell.toggle()}>
       <Icon name="terminal" size={13} /><span class="lbl">Prompt</span> <kbd>Ctrl `</kbd>

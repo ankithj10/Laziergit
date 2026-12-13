@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BranchEntry, RemoteTag, StashScope } from '../ipc';
+  import type { BranchEntry, RemoteTag } from '../ipc';
   import { fuzzyFilter } from '../filter';
   import { t } from '../i18n';
   import { branchColor } from '../settings/custom';
@@ -230,20 +230,8 @@
 
 
   // ---- stashes / tags ----
-  let stashing = $state(false);
-  let stashMsg = $state('');
-  let stashScope = $state<StashScope>('all');
   /** A stash row being renamed, or turned into a branch, in place. */
   let stashEdit = $state<{ index: number; kind: 'rename' | 'branch'; value: string } | null>(null);
-  let tagging = $state(false);
-  let tagName = $state('');
-
-  async function stash() {
-    stashing = false;
-    await repo.stashScoped(stashMsg.trim(), stashScope);
-    stashMsg = '';
-    stashScope = 'all';
-  }
 
   async function finishStashEdit() {
     if (!stashEdit) return;
@@ -252,16 +240,6 @@
     if (!value.trim()) return;
     if (kind === 'rename') await repo.stashRename(index, value.trim());
     else await repo.stashBranch(index, value.trim());
-  }
-
-  async function tag() {
-    const name = tagName.trim();
-    if (!name) return;
-    await repo.createTag(name);
-    if (!repo.error) {
-      tagging = false;
-      tagName = '';
-    }
   }
 
   async function dropStash(i: number) {
@@ -324,19 +302,8 @@
   }
 
   // ---- remotes ----
-  let addingRemote = $state(false);
-  let remoteForm = $state({ name: '', url: '' });
   let openRemote = $state<string | null>(null);
   let remoteTags = $state<RemoteTag[] | null>(null);
-
-  async function addRemote() {
-    const { name, url } = remoteForm;
-    if (!name.trim() || !url.trim()) return;
-    if (await repo.addRemote(name.trim(), url.trim())) {
-      addingRemote = false;
-      remoteForm = { name: '', url: '' };
-    }
-  }
 
   async function toggleRemote(name: string) {
     if (openRemote === name) {
@@ -514,7 +481,7 @@
   </details>
 
   <details open data-sec="remotes" data-ctx="branches" hidden={tab !== 'remote'}>
-    {@render summary(t('sb.remotes'), repo.remotes.length, repo.status ? () => (addingRemote = true) : undefined)}
+    {@render summary(t('sb.remotes'), repo.remotes.length, repo.status ? () => (layout.dialog = 'remote') : undefined)}
     {#each remoteGroups as [k, list] (k)}
       {#if k}{@render folder(k, list.length, false)}{/if}
       {#if !k || isOpen(k)}
@@ -546,17 +513,13 @@
         {/each}
       {/if}
     {/each}
-    {#if addingRemote}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input class="newname" bind:value={remoteForm.name} onkeydown={(e) => onKey(e, () => void addRemote(), () => (addingRemote = false))} placeholder={t('sb.remoteName.ph')} aria-label={t('sb.remoteName.aria')} autofocus />
-      <input class="newname" bind:value={remoteForm.url} onkeydown={(e) => onKey(e, () => void addRemote(), () => (addingRemote = false))} placeholder={t('sb.remoteUrl.ph')} aria-label={t('sb.remoteUrl.aria')} />
-    {:else if repo.status}
-      {@render addRow(t('sb.addRemote'), () => (addingRemote = true))}
+    {#if repo.status}
+      {@render addRow(t('sb.addRemote'), () => (layout.dialog = 'remote'))}
     {/if}
   </details>
 
   <details open data-sec="stashes" hidden={tab !== 'stashes'}>
-    {@render summary(t('sb.stashes'), repo.stashes.length, repo.status?.entries.length ? () => (stashing = true) : undefined)}
+    {@render summary(t('sb.stashes'), repo.stashes.length, repo.status?.entries.length ? () => (layout.dialog = 'stash') : undefined)}
     {#each fStashes as st (st.index)}
       {#if stashEdit?.index === st.index}
         <!-- svelte-ignore a11y_autofocus -->
@@ -581,23 +544,12 @@
       {/if}
     {/each}
     {#if repo.status}
-      {#if stashing}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input class="newname" bind:value={stashMsg} onkeydown={(e) => onKey(e, () => void stash(), () => (stashing = false))} placeholder={t('sb.stash.ph')} aria-label={t('sb.stash.aria')} autofocus />
-        <select class="newname" bind:value={stashScope} aria-label={t('sb.stash.scope.aria')}>
-          <option value="all">{t('sb.stash.scope.all')}</option>
-          <option value="tracked">{t('sb.stash.scope.tracked')}</option>
-          <option value="staged">{t('sb.stash.scope.staged')}</option>
-          <option value="keep-index">{t('sb.stash.scope.keepIndex')}</option>
-        </select>
-      {:else}
-        {@render addRow(t('sb.stash.add'), () => (stashing = true), !repo.status.entries.length)}
-      {/if}
+      {@render addRow(t('sb.stash.add'), () => (layout.dialog = 'stash'), !repo.status.entries.length)}
     {/if}
   </details>
 
   <details open data-sec="tags" hidden={tab !== 'tags'}>
-    {@render summary(t('sb.tags'), repo.tags.length, repo.status ? () => (tagging = true) : undefined)}
+    {@render summary(t('sb.tags'), repo.tags.length, repo.status ? () => (layout.dialog = 'tag') : undefined)}
     {#each cap(fTags, 'tags') as tg (tg.name)}
       {@render row({
         icon: 'tag',
@@ -614,12 +566,7 @@
     {/each}
     {@render moreRow(fTags.length, 'tags')}
     {#if repo.status}
-      {#if tagging}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input class="newname" bind:value={tagName} onkeydown={(e) => onKey(e, () => void tag(), () => (tagging = false))} placeholder={t('sb.tag.ph')} aria-label={t('sb.tag.aria')} autofocus />
-      {:else}
-        {@render addRow(t('sb.tag.add'), () => (tagging = true))}
-      {/if}
+      {@render addRow(t('sb.tag.add'), () => (layout.dialog = 'tag'))}
     {/if}
   </details>
 
@@ -717,15 +664,6 @@
       {/if}
     {/if}
   </details>
-
-  {#if repo.recent.length}
-    <details open data-sec="recent">
-      {@render summary(t('sb.recent'), null)}
-      {#each repo.recent as r}
-        <button class="srow" title={r} onclick={() => repo.open(r)}><span class="lead"><Icon name="folder" size={14} /></span><span class="nm">{r.split(/[\\/]/).pop()}</span></button>
-      {/each}
-    </details>
-  {/if}
 
   </div>
 </aside>

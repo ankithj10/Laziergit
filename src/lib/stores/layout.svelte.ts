@@ -6,8 +6,8 @@ class LayoutStore {
   narrow = $state(typeof innerWidth === 'number' && innerWidth < DRAWER_AT);
   /** The side panel drawer is open (narrow windows only). */
   drawer = $state(false);
-  /** The new-branch dialog is open. */
-  newBranchOpen = $state(false);
+  /** The "new …" popup that is open, if any. */
+  dialog = $state<'branch' | 'tag' | 'remote' | 'stash' | null>(null);
 
   constructor() {
     if (typeof matchMedia !== 'function') return;
@@ -24,7 +24,7 @@ class LayoutStore {
   }
 
   requestNewBranch() {
-    this.newBranchOpen = true;
+    this.dialog = 'branch';
   }
 }
 
