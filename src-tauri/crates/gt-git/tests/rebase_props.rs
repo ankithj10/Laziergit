@@ -22,16 +22,18 @@ fn action() -> impl Strategy<Value = TodoAction> {
 
 /// A permutation of the N commits with an action each; the first commit that survives cannot meld into nothing.
 fn plan() -> impl Strategy<Value = Vec<(usize, TodoAction)>> {
-    (Just((0..N).collect::<Vec<_>>()).prop_shuffle(), proptest::collection::vec(action(), N)).prop_map(
-        |(order, mut acts)| {
+    (
+        Just((0..N).collect::<Vec<_>>()).prop_shuffle(),
+        proptest::collection::vec(action(), N),
+    )
+        .prop_map(|(order, mut acts)| {
             if let Some(first) = acts.iter_mut().find(|a| **a != TodoAction::Drop) {
                 if matches!(first, TodoAction::Squash | TodoAction::Fixup) {
                     *first = TodoAction::Pick;
                 }
             }
             order.into_iter().zip(acts).collect()
-        },
-    )
+        })
 }
 
 fn file(i: usize) -> String {
@@ -123,11 +125,18 @@ fn squash_across_a_drop_keeps_the_stacked_branch_attached() {
     for i in 0..N {
         f.commit_file(&file(i), &format!("content {i}\n"), &format!("commit {i}"));
     }
-    let commits: Vec<String> = (0..N).map(|i| f.git(&["rev-parse", &format!("HEAD~{}", N - 1 - i)]).trim().to_string()).collect();
+    let commits: Vec<String> = (0..N)
+        .map(|i| f.git(&["rev-parse", &format!("HEAD~{}", N - 1 - i)]).trim().to_string())
+        .collect();
     f.git(&["branch", "stacked", &commits[0]]);
     let git = Git::new(None, CommandLog::default()).expect("git available");
     let repo = Repo::open(git, f.path()).expect("open repo");
-    let step = |i: usize, a: TodoAction| TodoItem { action: a, oid: commits[i].clone(), subject: String::new(), message: None };
+    let step = |i: usize, a: TodoAction| TodoItem {
+        action: a,
+        oid: commits[i].clone(),
+        subject: String::new(),
+        message: None,
+    };
     let items = [
         step(1, TodoAction::Pick),
         step(0, TodoAction::Pick),
@@ -137,5 +146,10 @@ fn squash_across_a_drop_keeps_the_stacked_branch_attached() {
     ];
     repo.rebase_interactive(&commits[0], &items).unwrap();
     f.git(&["merge-base", "--is-ancestor", "stacked", "HEAD"]);
-    assert!(f.git(&["ls-tree", "--name-only", "stacked"]).lines().any(|l| l == "f4.txt"), "stacked holds the melded commit");
+    assert!(
+        f.git(&["ls-tree", "--name-only", "stacked"])
+            .lines()
+            .any(|l| l == "f4.txt"),
+        "stacked holds the melded commit"
+    );
 }

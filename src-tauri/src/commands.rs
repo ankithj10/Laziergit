@@ -3,13 +3,15 @@
 
 use crate::state::{AppState, RepoHandle};
 use gt_core::{
-    AppError, AppResult, BisectState, BlameLine, BranchEntry, Comparison, CommandRecord, ConflictFile, Resolution, CommitEntry, CommitFile, DiffOptions, DiffSpec, FileDiff,
-    HunkSelection, OpProgress, BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrState, Selection, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, StashEntry, TagEntry, StackBranch, Submodule, TodoItem, UndoState, Worktree,
+    AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
+    CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
+    HunkSelection, OpProgress, PrState, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection,
+    StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, Worktree,
 };
 use gt_git::OpControl;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::collections::HashMap;
 use tauri::{Emitter, Manager, State};
 
 async fn blocking<T, F>(f: F) -> AppResult<T>
@@ -140,7 +142,12 @@ pub async fn log_page(
     rev: Option<String>,
 ) -> AppResult<Vec<CommitEntry>> {
     let handle = state.get(&root)?;
-    blocking(move || handle.repo.log_page_filtered(skip, count, search.as_deref(), path.as_deref(), rev.as_deref())).await
+    blocking(move || {
+        handle
+            .repo
+            .log_page_filtered(skip, count, search.as_deref(), path.as_deref(), rev.as_deref())
+    })
+    .await
 }
 
 /// Reset to HEAD and remove untracked files, after saving everything as a recoverable stash.
@@ -276,7 +283,12 @@ pub async fn delete_remote_branch(
 
 /// Add paths to `.gitignore` (`local = false`) or to `.git/info/exclude` (`local = true`).
 #[tauri::command]
-pub async fn add_ignore(state: State<'_, AppState>, root: String, paths: Vec<String>, local: bool) -> AppResult<RepoStatus> {
+pub async fn add_ignore(
+    state: State<'_, AppState>,
+    root: String,
+    paths: Vec<String>,
+    local: bool,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.add_ignore(&paths, local)?;
@@ -415,7 +427,12 @@ pub async fn edit_commit(
 
 /// `kind`: `fixup` or `amend`.
 #[tauri::command]
-pub async fn create_fixup(state: State<'_, AppState>, root: String, oid: String, kind: String) -> AppResult<RepoStatus> {
+pub async fn create_fixup(
+    state: State<'_, AppState>,
+    root: String,
+    oid: String,
+    kind: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.create_fixup(&oid, &kind)?;
@@ -446,7 +463,12 @@ pub async fn amend_old_commit(state: State<'_, AppState>, root: String, oid: Str
 
 /// Replay the commits after the marked `base` onto `onto`.
 #[tauri::command]
-pub async fn rebase_onto_base(state: State<'_, AppState>, root: String, onto: String, base: String) -> AppResult<RepoStatus> {
+pub async fn rebase_onto_base(
+    state: State<'_, AppState>,
+    root: String,
+    onto: String,
+    base: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.rebase_onto_base(&onto, &base)?;
@@ -456,7 +478,12 @@ pub async fn rebase_onto_base(state: State<'_, AppState>, root: String, onto: St
 }
 
 #[tauri::command]
-pub async fn move_commits_to_branch(state: State<'_, AppState>, root: String, oid: String, name: String) -> AppResult<RepoStatus> {
+pub async fn move_commits_to_branch(
+    state: State<'_, AppState>,
+    root: String,
+    oid: String,
+    name: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.move_commits_to_branch(&oid, &name)?;
@@ -474,7 +501,12 @@ pub async fn find_fixup_base(state: State<'_, AppState>, root: String) -> AppRes
 
 /// `author` is `Name <email>`; `None` resets it to the configured identity.
 #[tauri::command]
-pub async fn set_commit_author(state: State<'_, AppState>, root: String, oid: String, author: Option<String>) -> AppResult<RepoStatus> {
+pub async fn set_commit_author(
+    state: State<'_, AppState>,
+    root: String,
+    oid: String,
+    author: Option<String>,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.set_commit_author(&oid, author.as_deref())?;
@@ -484,7 +516,12 @@ pub async fn set_commit_author(state: State<'_, AppState>, root: String, oid: St
 }
 
 #[tauri::command]
-pub async fn add_co_author(state: State<'_, AppState>, root: String, oid: String, who: String) -> AppResult<RepoStatus> {
+pub async fn add_co_author(
+    state: State<'_, AppState>,
+    root: String,
+    oid: String,
+    who: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.add_co_author(&oid, &who)?;
@@ -558,7 +595,12 @@ pub async fn add_worktree(
 }
 
 #[tauri::command]
-pub async fn remove_worktree(state: State<'_, AppState>, root: String, path: String, force: bool) -> AppResult<RepoStatus> {
+pub async fn remove_worktree(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    force: bool,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.remove_worktree(&path, force)?;
@@ -619,7 +661,12 @@ pub async fn remove_remote(state: State<'_, AppState>, root: String, name: Strin
 }
 
 #[tauri::command]
-pub async fn rename_remote(state: State<'_, AppState>, root: String, old: String, new: String) -> AppResult<RepoStatus> {
+pub async fn rename_remote(
+    state: State<'_, AppState>,
+    root: String,
+    old: String,
+    new: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.rename_remote(&old, &new)?;
@@ -629,7 +676,12 @@ pub async fn rename_remote(state: State<'_, AppState>, root: String, old: String
 }
 
 #[tauri::command]
-pub async fn set_remote_url(state: State<'_, AppState>, root: String, name: String, url: String) -> AppResult<RepoStatus> {
+pub async fn set_remote_url(
+    state: State<'_, AppState>,
+    root: String,
+    name: String,
+    url: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.set_remote_url(&name, &url)?;
@@ -639,7 +691,12 @@ pub async fn set_remote_url(state: State<'_, AppState>, root: String, name: Stri
 }
 
 #[tauri::command]
-pub async fn fetch_one_remote(app: tauri::AppHandle, state: State<'_, AppState>, root: String, name: String) -> AppResult<RepoStatus> {
+pub async fn fetch_one_remote(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    name: String,
+) -> AppResult<RepoStatus> {
     network(app, state, root, move |h, ctl| h.repo.fetch_remote_with(&name, ctl)).await
 }
 
@@ -672,7 +729,10 @@ pub async fn delete_remote_tag(
     remote: String,
     tag: String,
 ) -> AppResult<RepoStatus> {
-    network(app, state, root, move |h, ctl| h.repo.delete_remote_tag(&remote, &tag, ctl)).await
+    network(app, state, root, move |h, ctl| {
+        h.repo.delete_remote_tag(&remote, &tag, ctl)
+    })
+    .await
 }
 
 // ---- reflog, undo/redo ----
@@ -694,7 +754,9 @@ pub async fn repo_meta(state: State<'_, AppState>, root: String) -> AppResult<Re
     let handle = state.get(&root)?;
     blocking(move || {
         let (a, b, c) = handle.repo.git().version;
-        Ok(RepoMeta { git_version: format!("{a}.{b}.{c}") })
+        Ok(RepoMeta {
+            git_version: format!("{a}.{b}.{c}"),
+        })
     })
     .await
 }
@@ -769,7 +831,12 @@ pub async fn resolve_conflict_side(
 }
 
 #[tauri::command]
-pub async fn resolve_deleted(state: State<'_, AppState>, root: String, path: String, keep: bool) -> AppResult<RepoStatus> {
+pub async fn resolve_deleted(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    keep: bool,
+) -> AppResult<RepoStatus> {
     reject_option_like(std::slice::from_ref(&path))?;
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
@@ -827,7 +894,12 @@ pub async fn stash_push_scoped(
 }
 
 #[tauri::command]
-pub async fn stash_rename(state: State<'_, AppState>, root: String, index: u32, message: String) -> AppResult<RepoStatus> {
+pub async fn stash_rename(
+    state: State<'_, AppState>,
+    root: String,
+    index: u32,
+    message: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.stash_rename(index, &message)?;
@@ -984,7 +1056,11 @@ pub async fn auto_fetch(state: State<'_, AppState>, root: String) -> AppResult<R
         handle.repo.git().write_env(
             handle.repo.root(),
             ["fetch", "--all", "--no-write-fetch-head"],
-            &[("GCM_INTERACTIVE", "never"), ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"), ("GIT_HTTP_LOW_SPEED_TIME", "20")],
+            &[
+                ("GCM_INTERACTIVE", "never"),
+                ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
+                ("GIT_HTTP_LOW_SPEED_TIME", "20"),
+            ],
         )?;
         handle.repo.status()
     })
@@ -1026,8 +1102,16 @@ pub async fn run_shell(state: State<'_, AppState>, root: String, line: String) -
     let ctl = OpControl::new(state.begin_op(&root), |_| {});
     let argv = vec![line.clone()];
     let result = mutate(handle, move |h| {
-        let out = h.repo.git().run_shell(h.repo.root(), &line, gt_git::shell::SHELL_TIMEOUT, &ctl)?;
-        Ok(CommandResult { argv, code: out.code, stdout: out.stdout_str(), stderr: out.stderr })
+        let out = h
+            .repo
+            .git()
+            .run_shell(h.repo.root(), &line, gt_git::shell::SHELL_TIMEOUT, &ctl)?;
+        Ok(CommandResult {
+            argv,
+            code: out.code,
+            stdout: out.stdout_str(),
+            stderr: out.stderr,
+        })
     })
     .await;
     state.end_op(&root);
@@ -1050,7 +1134,12 @@ pub fn auth_answer(state: State<'_, AppState>, id: u32, value: Option<String>) {
 
 /// Blame of `path` as of `rev` (the working tree when `None`).
 #[tauri::command]
-pub async fn blame_file(state: State<'_, AppState>, root: String, path: String, rev: Option<String>) -> AppResult<Vec<BlameLine>> {
+pub async fn blame_file(
+    state: State<'_, AppState>,
+    root: String,
+    path: String,
+    rev: Option<String>,
+) -> AppResult<Vec<BlameLine>> {
     let handle = state.get(&root)?;
     blocking(move || handle.repo.blame(&path, rev.as_deref())).await
 }
@@ -1077,7 +1166,12 @@ pub async fn bisect_state(state: State<'_, AppState>, root: String) -> AppResult
 }
 
 #[tauri::command]
-pub async fn bisect_start(state: State<'_, AppState>, root: String, bad: String, good: String) -> AppResult<RepoStatus> {
+pub async fn bisect_start(
+    state: State<'_, AppState>,
+    root: String,
+    bad: String,
+    good: String,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.bisect_start(&bad, &good)?;
@@ -1088,7 +1182,12 @@ pub async fn bisect_start(state: State<'_, AppState>, root: String, bad: String,
 
 /// `verdict`: `good`, `bad` or `skip`.
 #[tauri::command]
-pub async fn bisect_mark(state: State<'_, AppState>, root: String, verdict: String, rev: Option<String>) -> AppResult<RepoStatus> {
+pub async fn bisect_mark(
+    state: State<'_, AppState>,
+    root: String,
+    verdict: String,
+    rev: Option<String>,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.bisect_mark(&verdict, rev.as_deref())?;
@@ -1131,7 +1230,12 @@ pub async fn add_submodule(
 
 /// Init and check out submodules (all, or just `path`); `remote` moves them to their tracked branch tip.
 #[tauri::command]
-pub async fn update_submodules(state: State<'_, AppState>, root: String, path: Option<String>, remote: bool) -> AppResult<RepoStatus> {
+pub async fn update_submodules(
+    state: State<'_, AppState>,
+    root: String,
+    path: Option<String>,
+    remote: bool,
+) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.update_submodules(path.as_deref(), remote)?;
@@ -1169,8 +1273,16 @@ pub async fn list_stack(state: State<'_, AppState>, root: String) -> AppResult<V
 
 /// Push the current branch and every stacked branch that differs from its upstream.
 #[tauri::command]
-pub async fn push_stack(app: tauri::AppHandle, state: State<'_, AppState>, root: String, force: bool) -> AppResult<RepoStatus> {
-    network(app, state, root, move |h, ctl| h.repo.push_stack(force, ctl).map(|_| ())).await
+pub async fn push_stack(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    force: bool,
+) -> AppResult<RepoStatus> {
+    network(app, state, root, move |h, ctl| {
+        h.repo.push_stack(force, ctl).map(|_| ())
+    })
+    .await
 }
 
 // ---- Phase 4: integrations ----
@@ -1188,13 +1300,23 @@ fn config_files(app: &tauri::AppHandle) -> AppResult<(PathBuf, PathBuf)> {
 
 /// Layered settings files (see `gt_git::config_layers`) for the open repository, or just the user's file.
 #[tauri::command]
-pub async fn config_layers(app: tauri::AppHandle, root: Option<String>) -> AppResult<gt_git::config_layers::ConfigLayers> {
+pub async fn config_layers(
+    app: tauri::AppHandle,
+    root: Option<String>,
+) -> AppResult<gt_git::config_layers::ConfigLayers> {
     let dir = data_dir(&app);
-    blocking(move || Ok(gt_git::config_layers::load(&dir.join("lazier-git.toml"), root.as_deref().map(std::path::Path::new)))).await
+    blocking(move || {
+        Ok(gt_git::config_layers::load(
+            &dir.join("lazier-git.toml"),
+            root.as_deref().map(std::path::Path::new),
+        ))
+    })
+    .await
 }
 
 fn config_scope(scope: &str) -> AppResult<gt_git::config_layers::Scope> {
-    gt_git::config_layers::Scope::parse(scope).ok_or_else(|| AppError::InvalidArgument(format!("unknown config scope: {scope}")))
+    gt_git::config_layers::Scope::parse(scope)
+        .ok_or_else(|| AppError::InvalidArgument(format!("unknown config scope: {scope}")))
 }
 
 /// Write settings to the user's or the repository's config file. Returns the file written.
@@ -1208,9 +1330,14 @@ pub async fn save_config_layer(
     let scope = config_scope(&scope)?;
     let dir = data_dir(&app);
     blocking(move || {
-        gt_git::config_layers::save(&dir.join("lazier-git.toml"), root.as_deref().map(std::path::Path::new), scope, &values)
-            .map(|p| p.display().to_string())
-            .map_err(AppError::InvalidArgument)
+        gt_git::config_layers::save(
+            &dir.join("lazier-git.toml"),
+            root.as_deref().map(std::path::Path::new),
+            scope,
+            &values,
+        )
+        .map(|p| p.display().to_string())
+        .map_err(AppError::InvalidArgument)
     })
     .await
 }
@@ -1220,7 +1347,12 @@ pub async fn remove_config_layer(app: tauri::AppHandle, scope: String, root: Opt
     let scope = config_scope(&scope)?;
     let dir = data_dir(&app);
     blocking(move || {
-        gt_git::config_layers::remove(&dir.join("lazier-git.toml"), root.as_deref().map(std::path::Path::new), scope).map_err(AppError::InvalidArgument)
+        gt_git::config_layers::remove(
+            &dir.join("lazier-git.toml"),
+            root.as_deref().map(std::path::Path::new),
+            scope,
+        )
+        .map_err(AppError::InvalidArgument)
     })
     .await
 }
@@ -1247,8 +1379,12 @@ pub async fn open_hosting_link(
         let url = match kind.as_str() {
             "repo" => info.repo_url,
             "prs" => info.prs_url,
-            "create_pr" => info.pr_create_url.ok_or_else(|| AppError::InvalidArgument("pick a branch first".into()))?,
-            "branch" => info.branch_url.ok_or_else(|| AppError::InvalidArgument("pick a branch first".into()))?,
+            "create_pr" => info
+                .pr_create_url
+                .ok_or_else(|| AppError::InvalidArgument("pick a branch first".into()))?,
+            "branch" => info
+                .branch_url
+                .ok_or_else(|| AppError::InvalidArgument("pick a branch first".into()))?,
             "commit" => {
                 let oid = oid.ok_or_else(|| AppError::InvalidArgument("missing commit".into()))?;
                 if oid.len() < 7 || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -1273,7 +1409,9 @@ pub async fn pr_state(state: State<'_, AppState>, root: String, branch: String) 
 
 #[tauri::command]
 pub async fn list_editors() -> Vec<EditorPreset> {
-    tauri::async_runtime::spawn_blocking(gt_git::editors::presets).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(gt_git::editors::presets)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -1295,7 +1433,11 @@ pub async fn blob_diff(state: State<'_, AppState>, root: String, spec: DiffSpec)
 }
 
 #[tauri::command]
-pub async fn list_custom_commands(app: tauri::AppHandle, state: State<'_, AppState>, root: String) -> AppResult<CommandSet> {
+pub async fn list_custom_commands(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+) -> AppResult<CommandSet> {
     let (user, trust) = config_files(&app)?;
     let handle = state.get(&root)?;
     blocking(move || Ok(handle.repo.custom_commands(&user, &trust))).await
@@ -1315,7 +1457,12 @@ pub async fn repo_commands_source(state: State<'_, AppState>, root: String) -> A
 }
 
 #[tauri::command]
-pub async fn trust_repo_commands(app: tauri::AppHandle, state: State<'_, AppState>, root: String, digest: String) -> AppResult<()> {
+pub async fn trust_repo_commands(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    digest: String,
+) -> AppResult<()> {
     let (_, trust) = config_files(&app)?;
     let handle = state.get(&root)?;
     blocking(move || handle.repo.trust_repo_commands(&trust, &digest)).await
@@ -1341,10 +1488,17 @@ pub async fn preview_custom_command(
 ) -> AppResult<Vec<String>> {
     let (user, trust) = config_files(&app)?;
     let handle = state.get(&root)?;
-    blocking(move || handle.repo.resolve_custom(&user, &trust, &source, &id, &selection, &answers).map(|(_, argv)| argv)).await
+    blocking(move || {
+        handle
+            .repo
+            .resolve_custom(&user, &trust, &source, &id, &selection, &answers)
+            .map(|(_, argv)| argv)
+    })
+    .await
 }
 
 /// The choices of a menu prompt whose options come from a command.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn custom_menu_options(
     app: tauri::AppHandle,
@@ -1358,7 +1512,12 @@ pub async fn custom_menu_options(
 ) -> AppResult<Vec<String>> {
     let (user, trust) = config_files(&app)?;
     let handle = state.get(&root)?;
-    blocking(move || handle.repo.menu_options(&user, &trust, &source, &id, &prompt, &selection, &answers)).await
+    blocking(move || {
+        handle
+            .repo
+            .menu_options(&user, &trust, &source, &id, &prompt, &selection, &answers)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1373,5 +1532,8 @@ pub async fn run_custom_command(
 ) -> AppResult<CommandResult> {
     let (user, trust) = config_files(&app)?;
     let handle = state.get(&root)?;
-    mutate(handle, move |h| h.repo.run_custom(&user, &trust, &source, &id, &selection, &answers)).await
+    mutate(handle, move |h| {
+        h.repo.run_custom(&user, &trust, &source, &id, &selection, &answers)
+    })
+    .await
 }

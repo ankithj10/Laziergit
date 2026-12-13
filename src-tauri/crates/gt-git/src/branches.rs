@@ -22,8 +22,12 @@ fn parse_track(t: &str) -> (u32, u32, bool) {
 fn checkout_recency(reflog: &str) -> Vec<String> {
     let mut seen = Vec::new();
     for line in reflog.lines() {
-        let Some(rest) = line.strip_prefix("checkout: moving from ") else { continue };
-        let Some((from, to)) = rest.split_once(" to ") else { continue };
+        let Some(rest) = line.strip_prefix("checkout: moving from ") else {
+            continue;
+        };
+        let Some((from, to)) = rest.split_once(" to ") else {
+            continue;
+        };
         for n in [to.trim(), from.trim()] {
             if !seen.iter().any(|s| s == n) {
                 seen.push(n.to_string());
@@ -35,8 +39,19 @@ fn checkout_recency(reflog: &str) -> Vec<String> {
 
 /// Most recently active first, like lazygit: local branches by last checkout, then by last commit; remote ones by last commit.
 fn sort_by_activity(v: &mut [(BranchEntry, i64)], recent: &[String]) {
-    let rank = |b: &BranchEntry| if b.remote { usize::MAX } else { recent.iter().position(|n| *n == b.name).unwrap_or(usize::MAX - 1) };
-    v.sort_by(|(a, ta), (b, tb)| (!a.current).cmp(&!b.current).then(rank(a).cmp(&rank(b))).then(tb.cmp(ta)));
+    let rank = |b: &BranchEntry| {
+        if b.remote {
+            usize::MAX
+        } else {
+            recent.iter().position(|n| *n == b.name).unwrap_or(usize::MAX - 1)
+        }
+    };
+    v.sort_by(|(a, ta), (b, tb)| {
+        (!a.current)
+            .cmp(&!b.current)
+            .then(rank(a).cmp(&rank(b)))
+            .then(tb.cmp(ta))
+    });
 }
 
 pub fn parse(raw: &str) -> Vec<BranchEntry> {
@@ -57,16 +72,19 @@ fn parse_timed(raw: &str) -> Vec<(BranchEntry, i64)> {
         }
         let (ahead, behind, gone) = parse_track(f[4]);
         let time = f.get(6).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-        v.push((BranchEntry {
-            name: f[2].to_string(),
-            remote: full.starts_with("refs/remotes/"),
-            current: f[0] == "*",
-            upstream: (!f[3].is_empty()).then(|| f[3].to_string()),
-            ahead,
-            behind,
-            gone,
-            subject: f[5].to_string(),
-        }, time));
+        v.push((
+            BranchEntry {
+                name: f[2].to_string(),
+                remote: full.starts_with("refs/remotes/"),
+                current: f[0] == "*",
+                upstream: (!f[3].is_empty()).then(|| f[3].to_string()),
+                ahead,
+                behind,
+                gone,
+                subject: f[5].to_string(),
+            },
+            time,
+        ));
     }
     v
 }
@@ -177,9 +195,14 @@ impl Repo {
             Some(up) => {
                 check_arg("upstream", up)?;
                 let flag = format!("--set-upstream-to={up}");
-                self.git.write(&self.root, ["branch", flag.as_str(), branch]).map(|_| ())
+                self.git
+                    .write(&self.root, ["branch", flag.as_str(), branch])
+                    .map(|_| ())
             }
-            None => self.git.write(&self.root, ["branch", "--unset-upstream", branch]).map(|_| ()),
+            None => self
+                .git
+                .write(&self.root, ["branch", "--unset-upstream", branch])
+                .map(|_| ()),
         }
     }
 
@@ -208,7 +231,8 @@ mod tests {
     fn sorts_by_recent_checkout_then_commit_date() {
         let raw = " \x1frefs/heads/old\x1fold\x1f\x1f\x1f\x1f100\n \x1frefs/heads/new\x1fnew\x1f\x1f\x1f\x1f300\n \x1frefs/heads/hop\x1fhop\x1f\x1f\x1f\x1f50\n*\x1frefs/heads/main\x1fmain\x1f\x1f\x1f\x1f10\n \x1frefs/remotes/origin/a\x1forigin/a\x1f\x1f\x1f\x1f5\n \x1frefs/remotes/origin/b\x1forigin/b\x1f\x1f\x1f\x1f9\n";
         let mut v = parse_timed(raw);
-        let recent = checkout_recency("checkout: moving from main to hop\ncommit: x\ncheckout: moving from old to main\n");
+        let recent =
+            checkout_recency("checkout: moving from main to hop\ncommit: x\ncheckout: moving from old to main\n");
         sort_by_activity(&mut v, &recent);
         let names: Vec<_> = v.iter().map(|(b, _)| b.name.as_str()).collect();
         assert_eq!(names, ["main", "hop", "old", "new", "origin/b", "origin/a"]);

@@ -10,7 +10,8 @@ fn parse_mark(line: &str) -> Option<(&str, BisectMark)> {
     let (oid, subject) = rest.split_once("] ")?;
     let verdict = match kind {
         "bad" | "good" | "skip" => kind,
-        "first bad commit" => "culprit",
+        // git 2.55 started quoting the term.
+        "first bad commit" | "first 'bad' commit" => "culprit",
         _ => return None,
     };
     Some((
@@ -29,7 +30,12 @@ pub fn parse_log(raw: &str) -> (Vec<BisectMark>, Option<BisectMark>) {
     let mut culprit = None;
     for line in raw.lines() {
         match parse_mark(line.trim_end()) {
-            Some(("culprit", m)) => culprit = Some(BisectMark { verdict: "bad".into(), ..m }),
+            Some(("culprit", m)) => {
+                culprit = Some(BisectMark {
+                    verdict: "bad".into(),
+                    ..m
+                })
+            }
             Some((_, m)) => marks.push(m),
             None => {}
         }
@@ -43,9 +49,13 @@ impl Repo {
         check_arg("commit", bad)?;
         check_arg("commit", good)?;
         if let Some(op) = self.operation() {
-            return Err(AppError::InvalidArgument(format!("finish or abort the {op} operation first")));
+            return Err(AppError::InvalidArgument(format!(
+                "finish or abort the {op} operation first"
+            )));
         }
-        self.git.write(&self.root, ["bisect", "start", bad, good, "--"]).map(|_| ())
+        self.git
+            .write(&self.root, ["bisect", "start", bad, good, "--"])
+            .map(|_| ())
     }
 
     /// `verdict`: `good`, `bad` or `skip`, applied to the checked-out commit unless `rev` is given.
@@ -73,7 +83,11 @@ impl Repo {
         if self.operation().as_deref() != Some("bisecting") {
             return Ok(BisectState::default());
         }
-        let log = self.git.read(&self.root, ["bisect", "log"]).map(|o| o.stdout_str()).unwrap_or_default();
+        let log = self
+            .git
+            .read(&self.root, ["bisect", "log"])
+            .map(|o| o.stdout_str())
+            .unwrap_or_default();
         let (marks, culprit) = parse_log(&log);
         let head = self
             .git
@@ -101,7 +115,10 @@ impl Repo {
     fn bisect_remaining(&self) -> Option<u32> {
         let refs = self
             .git
-            .read(&self.root, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/bisect/"])
+            .read(
+                &self.root,
+                ["for-each-ref", "--format=%(refname) %(objectname)", "refs/bisect/"],
+            )
             .ok()?
             .stdout_str();
         let mut bad = None;
@@ -132,8 +149,20 @@ mod tests {
     fn parses_the_bisect_log() {
         let raw = "git bisect start 'b' 'a'\n# status: waiting for both good and bad commits\n# bad: [bbb] broke it\ngit bisect bad bbb\n# good: [aaa] fine\ngit bisect good aaa\n# skip: [ccc] build error\n# first bad commit: [ddd] the culprit\n";
         let (marks, culprit) = parse_log(raw);
-        assert_eq!(marks.iter().map(|m| (m.verdict.as_str(), m.oid.as_str())).collect::<Vec<_>>(), [("bad", "bbb"), ("good", "aaa"), ("skip", "ccc")]);
+        assert_eq!(
+            marks
+                .iter()
+                .map(|m| (m.verdict.as_str(), m.oid.as_str()))
+                .collect::<Vec<_>>(),
+            [("bad", "bbb"), ("good", "aaa"), ("skip", "ccc")]
+        );
         assert_eq!(marks[0].subject, "broke it");
+        assert_eq!(culprit.unwrap().oid, "ddd");
+    }
+
+    #[test]
+    fn parses_the_quoted_culprit_line_of_newer_git() {
+        let (_, culprit) = parse_log("# first 'bad' commit: [ddd] the culprit\n");
         assert_eq!(culprit.unwrap().oid, "ddd");
     }
 }

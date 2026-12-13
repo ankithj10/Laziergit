@@ -24,7 +24,10 @@ fn blame_attributes_lines_and_marks_uncommitted_ones() {
     let second = oid(&f, "HEAD");
 
     let b = repo.blame("f.txt", None).unwrap();
-    assert_eq!(b.iter().map(|l| l.content.as_str()).collect::<Vec<_>>(), ["one", "two", "three"]);
+    assert_eq!(
+        b.iter().map(|l| l.content.as_str()).collect::<Vec<_>>(),
+        ["one", "two", "three"]
+    );
     assert_eq!(b[0].oid, first);
     assert_eq!(b[2].oid, second);
     assert_eq!((b[0].author.as_str(), b[0].summary.as_str()), ("Test User", "first"));
@@ -52,15 +55,25 @@ fn compare_lists_unique_commits_and_differing_files() {
     let repo = open(&f);
 
     let c = repo.compare("main", "feat").unwrap();
-    assert_eq!(c.only_from.iter().map(|x| x.subject.as_str()).collect::<Vec<_>>(), ["main m"]);
-    assert_eq!(c.only_to.iter().map(|x| x.subject.as_str()).collect::<Vec<_>>(), ["feat base", "feat a"]);
+    assert_eq!(
+        c.only_from.iter().map(|x| x.subject.as_str()).collect::<Vec<_>>(),
+        ["main m"]
+    );
+    assert_eq!(
+        c.only_to.iter().map(|x| x.subject.as_str()).collect::<Vec<_>>(),
+        ["feat base", "feat a"]
+    );
     let mut files: Vec<_> = c.files.iter().map(|x| format!("{}{}", x.status, x.path)).collect();
     files.sort();
     assert_eq!(files, ["Aa.txt", "Dm.txt", "Mbase.txt"]);
     assert!(repo.compare("main", "nonexistent").is_err());
 
     let d = repo
-        .diff(&DiffSpec::Compare { from: "main".into(), to: "feat".into(), path: "base.txt".into() })
+        .diff(&DiffSpec::Compare {
+            from: "main".into(),
+            to: "feat".into(),
+            path: "base.txt".into(),
+        })
         .unwrap();
     assert!(!d.hunks.is_empty());
 }
@@ -73,13 +86,23 @@ fn difftool_needs_a_configured_tool() {
     let repo = open(&f);
     let spec = DiffSpec::Unstaged { path: "f.txt".into() };
     // A machine-level diff.tool would defeat this check, so only assert the error when none is set.
-    let global = std::process::Command::new("git").args(["config", "--global", "--get", "diff.tool"]).output().unwrap();
+    let global = std::process::Command::new("git")
+        .args(["config", "--global", "--get", "diff.tool"])
+        .output()
+        .unwrap();
     if global.stdout.is_empty() {
-        assert!(matches!(repo.difftool(&spec).unwrap_err(), AppError::InvalidArgument(_)));
+        assert!(matches!(
+            repo.difftool(&spec).unwrap_err(),
+            AppError::InvalidArgument(_)
+        ));
     }
     f.git(&["config", "diff.tool", "noop"]);
     f.git(&["config", "difftool.noop.cmd", "exit 0"]);
     repo.difftool(&spec).unwrap();
-    repo.difftool(&DiffSpec::Commit { oid: oid(&f, "HEAD"), path: "f.txt".into() }).unwrap();
+    repo.difftool(&DiffSpec::Commit {
+        oid: oid(&f, "HEAD"),
+        path: "f.txt".into(),
+    })
+    .unwrap();
     assert!(repo.difftool(&DiffSpec::Unstaged { path: "-x".into() }).is_err());
 }

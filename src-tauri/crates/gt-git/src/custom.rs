@@ -34,7 +34,9 @@ fn placeholders(t: &str) -> Result<Vec<&str>, String> {
     let mut rest = t;
     while let Some(i) = rest.find("{{") {
         let after = &rest[i + 2..];
-        let j = after.find("}}").ok_or_else(|| format!("unclosed placeholder in {t:?}"))?;
+        let j = after
+            .find("}}")
+            .ok_or_else(|| format!("unclosed placeholder in {t:?}"))?;
         let name = after[..j].trim();
         if !is_ident(name) {
             return Err(format!("bad placeholder {{{{{name}}}}} in {t:?}"));
@@ -48,7 +50,10 @@ fn placeholders(t: &str) -> Result<Vec<&str>, String> {
 pub fn validate(c: &CustomCommand) -> Result<(), String> {
     let ok_id = !c.id.is_empty() && c.id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
     if !ok_id {
-        return Err(format!("command id {:?} may only use letters, digits, '_', '.' and '-'", c.id));
+        return Err(format!(
+            "command id {:?} may only use letters, digits, '_', '.' and '-'",
+            c.id
+        ));
     }
     if c.title.trim().is_empty() {
         return Err(format!("command {}: title is empty", c.id));
@@ -63,20 +68,35 @@ pub fn validate(c: &CustomCommand) -> Result<(), String> {
     for p in &c.prompts {
         let n = p.name();
         if !is_ident(n) || BUILTINS.contains(&n) || seen.contains(&n) {
-            return Err(format!("command {}: prompt name {n:?} is invalid, reused or reserved", c.id));
+            return Err(format!(
+                "command {}: prompt name {n:?} is invalid, reused or reserved",
+                c.id
+            ));
         }
-        if let CommandPrompt::Menu { options, from_command, .. } = p {
+        if let CommandPrompt::Menu {
+            options, from_command, ..
+        } = p
+        {
             if options.is_empty() == from_command.is_empty() {
-                return Err(format!("command {}: menu {n:?} needs exactly one of options or from_command", c.id));
+                return Err(format!(
+                    "command {}: menu {n:?} needs exactly one of options or from_command",
+                    c.id
+                ));
             }
             if !from_command.is_empty() {
                 if from_command[0].trim().is_empty() || from_command[0].contains("{{") {
-                    return Err(format!("command {}: menu {n:?}: from_command must start with a program name", c.id));
+                    return Err(format!(
+                        "command {}: menu {n:?}: from_command must start with a program name",
+                        c.id
+                    ));
                 }
                 for a in from_command {
                     for name in placeholders(a).map_err(|e| format!("command {}: {e}", c.id))? {
                         if !BUILTINS.contains(&name) && !seen.contains(&name) {
-                            return Err(format!("command {}: menu {n:?} cannot use {{{{{name}}}}}; only built-ins and earlier prompts", c.id));
+                            return Err(format!(
+                                "command {}: menu {n:?} cannot use {{{{{name}}}}}; only built-ins and earlier prompts",
+                                c.id
+                            ));
                         }
                     }
                 }
@@ -129,7 +149,9 @@ pub struct TrustStore {
 
 impl TrustStore {
     pub fn new(path: &Path) -> Self {
-        TrustStore { path: path.to_path_buf() }
+        TrustStore {
+            path: path.to_path_buf(),
+        }
     }
 
     fn load(&self) -> HashMap<String, String> {
@@ -175,7 +197,9 @@ pub fn substitute(template: &str, lookup: &dyn Fn(&str) -> Result<String, String
     while let Some(i) = rest.find("{{") {
         out.push_str(&rest[..i]);
         let after = &rest[i + 2..];
-        let j = after.find("}}").ok_or_else(|| format!("unclosed placeholder in {template:?}"))?;
+        let j = after
+            .find("}}")
+            .ok_or_else(|| format!("unclosed placeholder in {template:?}"))?;
         out.push_str(&lookup(after[..j].trim())?);
         rest = &after[j + 2..];
     }
@@ -255,14 +279,18 @@ impl Repo {
 
     /// The contents of the repo's commands file, so the trust prompt can show exactly what would run.
     pub fn repo_commands_source(&self) -> AppResult<String> {
-        std::fs::read_to_string(self.repo_file()).map_err(|_| AppError::InvalidArgument("this repository has no commands file".into()))
+        std::fs::read_to_string(self.repo_file())
+            .map_err(|_| AppError::InvalidArgument("this repository has no commands file".into()))
     }
 
     /// Approve the repo's current commands file. `expected` must be the digest the user was shown.
     pub fn trust_repo_commands(&self, trust: &Path, expected: &str) -> AppResult<()> {
-        let bytes = std::fs::read(self.repo_file()).map_err(|_| AppError::InvalidArgument("this repository has no commands file".into()))?;
+        let bytes = std::fs::read(self.repo_file())
+            .map_err(|_| AppError::InvalidArgument("this repository has no commands file".into()))?;
         if digest(&bytes) != expected {
-            return Err(AppError::InvalidArgument("the commands file changed since it was shown; review it again".into()));
+            return Err(AppError::InvalidArgument(
+                "the commands file changed since it was shown; review it again".into(),
+            ));
         }
         TrustStore::new(trust).trust(&self.root, expected)
     }
@@ -274,13 +302,17 @@ impl Repo {
     fn find_custom(&self, user_file: &Path, trust: &Path, source: &str, id: &str) -> AppResult<CustomCommand> {
         let set = self.custom_commands(user_file, trust);
         if set.disabled_by_policy {
-            return Err(AppError::InvalidArgument("custom commands are turned off by policy.json".into()));
+            return Err(AppError::InvalidArgument(
+                "custom commands are turned off by policy.json".into(),
+            ));
         }
         let pool = match source {
             "user" => &set.user,
             "repo" => {
                 if !set.repo_trusted {
-                    return Err(AppError::InvalidArgument("this repository's commands are not trusted".into()));
+                    return Err(AppError::InvalidArgument(
+                        "this repository's commands are not trusted".into(),
+                    ));
                 }
                 &set.repo
             }
@@ -312,7 +344,15 @@ impl Repo {
                 }
                 // A menu fed by a command is not re-run here; its value is treated like typed input,
                 // which the option-like check on substitution already covers.
-                (CommandPrompt::Menu { options, name, from_command, .. }, Some(v)) if from_command.is_empty() && !options.contains(v) => {
+                (
+                    CommandPrompt::Menu {
+                        options,
+                        name,
+                        from_command,
+                        ..
+                    },
+                    Some(v),
+                ) if from_command.is_empty() && !options.contains(v) => {
                     return Err(AppError::InvalidArgument(format!("{v:?} is not an option of {name}")))
                 }
                 (_, None) => return Err(AppError::InvalidArgument(format!("missing answer for {}", p.name()))),
@@ -323,7 +363,12 @@ impl Repo {
         Ok((cmd, argv))
     }
 
-    fn substitute_argv(&self, template: &[String], sel: &Selection, answers: &HashMap<String, String>) -> AppResult<Vec<String>> {
+    fn substitute_argv(
+        &self,
+        template: &[String],
+        sel: &Selection,
+        answers: &HashMap<String, String>,
+    ) -> AppResult<Vec<String>> {
         let branch = match &sel.branch {
             Some(b) => Some(b.clone()),
             None => self
@@ -334,7 +379,9 @@ impl Repo {
                 .filter(|b| !b.is_empty()),
         };
         let lookup = |name: &str| -> Result<String, String> {
-            let need = |v: &Option<String>, what: &str| v.clone().ok_or_else(|| format!("this command needs a selected {what}"));
+            let need = |v: &Option<String>, what: &str| {
+                v.clone().ok_or_else(|| format!("this command needs a selected {what}"))
+            };
             match name {
                 "repo" => Ok(self.root.display().to_string()),
                 "branch" => need(&branch, "branch"),
@@ -343,13 +390,21 @@ impl Repo {
                 "commit_short" => need(&sel.commit, "commit").map(|c| c.chars().take(8).collect()),
                 "remote" => need(&sel.remote, "remote"),
                 "tag" => need(&sel.tag, "tag"),
-                other => answers.get(other).cloned().ok_or_else(|| format!("no value for {other}")),
+                other => answers
+                    .get(other)
+                    .cloned()
+                    .ok_or_else(|| format!("no value for {other}")),
             }
         };
-        template.iter().map(|a| substitute(a, &lookup)).collect::<Result<Vec<_>, _>>().map_err(AppError::InvalidArgument)
+        template
+            .iter()
+            .map(|a| substitute(a, &lookup))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AppError::InvalidArgument)
     }
 
     /// The choices of a menu prompt fed by a command: its output, one option per non-empty line.
+    #[allow(clippy::too_many_arguments)]
     pub fn menu_options(
         &self,
         user_file: &Path,
@@ -365,7 +420,9 @@ impl Repo {
             .prompts
             .iter()
             .find_map(|p| match p {
-                CommandPrompt::Menu { name, from_command, .. } if name == prompt && !from_command.is_empty() => Some(from_command),
+                CommandPrompt::Menu { name, from_command, .. } if name == prompt && !from_command.is_empty() => {
+                    Some(from_command)
+                }
                 _ => None,
             })
             .ok_or_else(|| AppError::InvalidArgument(format!("{prompt:?} is not a command-fed menu of {id}")))?;
@@ -373,7 +430,15 @@ impl Repo {
         let (code, stdout, stderr) = self.exec_capture(&argv, MENU_TIMEOUT)?;
         if code != 0 {
             let why = stderr.trim();
-            return Err(AppError::Unknown(format!("{} exited with code {code}{}", argv[0], if why.is_empty() { String::new() } else { format!(": {why}") })));
+            return Err(AppError::Unknown(format!(
+                "{} exited with code {code}{}",
+                argv[0],
+                if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {why}")
+                }
+            )));
         }
         let mut out: Vec<String> = Vec::new();
         for line in stdout.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -405,7 +470,9 @@ impl Repo {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let mut child = cmd.spawn().map_err(|e| AppError::Unknown(format!("could not start {}: {e}", argv[0])))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AppError::Unknown(format!("could not start {}: {e}", argv[0])))?;
         let drain = |mut r: Box<dyn Read + Send>| {
             std::thread::spawn(move || {
                 let mut buf = Vec::new();
@@ -429,7 +496,11 @@ impl Repo {
                 Ok(None) if started.elapsed() > timeout => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(AppError::NetworkTimeout(format!("{} ran longer than {}s and was stopped", argv[0], timeout.as_secs())));
+                    return Err(AppError::NetworkTimeout(format!(
+                        "{} ran longer than {}s and was stopped",
+                        argv[0],
+                        timeout.as_secs()
+                    )));
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(30)),
                 Err(e) => return Err(AppError::Unknown(e.to_string())),
@@ -458,7 +529,12 @@ impl Repo {
     ) -> AppResult<CommandResult> {
         let (_, argv) = self.resolve_custom(user_file, trust, source, id, sel, answers)?;
         let (code, stdout, stderr) = self.exec_capture(&argv, RUN_TIMEOUT)?;
-        Ok(CommandResult { argv, code, stdout, stderr })
+        Ok(CommandResult {
+            argv,
+            code,
+            stdout,
+            stderr,
+        })
     }
 }
 
@@ -472,7 +548,9 @@ mod tests {
 
     #[test]
     fn definitions_are_validated() {
-        let ok = cmd(r#"{"id":"t","title":"T","context":"files","run":["echo","{{file}}","{{msg}}"],"prompts":[{"kind":"input","name":"msg","title":"Message"}]}"#);
+        let ok = cmd(
+            r#"{"id":"t","title":"T","context":"files","run":["echo","{{file}}","{{msg}}"],"prompts":[{"kind":"input","name":"msg","title":"Message"}]}"#,
+        );
         assert!(validate(&ok).is_ok());
         for bad in [
             r#"{"id":"a b","title":"T","context":"global","run":["x"]}"#,
@@ -503,7 +581,13 @@ mod tests {
 
     #[test]
     fn values_cannot_turn_into_options() {
-        let lookup = |n: &str| Ok::<_, String>(if n == "file" { "-rf".to_string() } else { "ok".to_string() });
+        let lookup = |n: &str| {
+            Ok::<_, String>(if n == "file" {
+                "-rf".to_string()
+            } else {
+                "ok".to_string()
+            })
+        };
         assert!(substitute("{{file}}", &lookup).is_err());
         assert_eq!(substitute("--path={{file}}", &lookup).unwrap(), "--path=-rf");
         assert_eq!(substitute("a-{{x}}-b", &lookup).unwrap(), "a-ok-b");
@@ -541,7 +625,10 @@ mod tests {
         assert!(!store.is_trusted(root, &d1));
         store.trust(root, &d1).unwrap();
         assert!(store.is_trusted(root, &d1));
-        assert!(store.is_trusted(Path::new("c:\\work\\repo"), &d1), "case and slash style must not matter");
+        assert!(
+            store.is_trusted(Path::new("c:\\work\\repo"), &d1),
+            "case and slash style must not matter"
+        );
         assert!(!store.is_trusted(root, &digest(b"two")));
         assert!(!store.is_trusted(Path::new("C:/work/other"), &d1));
         store.revoke(root).unwrap();

@@ -51,10 +51,9 @@ fn header_parts(h: &str) -> Option<(u32, u32, &str)> {
 pub fn build_patch(path: &str, hunks: &[RawHunk], picks: &[HunkSelection], reverse: bool) -> AppResult<Option<String>> {
     let mut out = String::new();
     for pick in picks {
-        let hunk = hunks
-            .iter()
-            .find(|h| h.header == pick.header)
-            .ok_or_else(|| AppError::Conflict("the file changed since it was displayed; reselect and try again".into()))?;
+        let hunk = hunks.iter().find(|h| h.header == pick.header).ok_or_else(|| {
+            AppError::Conflict("the file changed since it was displayed; reselect and try again".into())
+        })?;
         let chosen: HashSet<u32> = pick.lines.iter().copied().collect();
         let mut body = String::new();
         let (mut old_n, mut new_n, mut any) = (0u32, 0u32, false);
@@ -193,20 +192,26 @@ mod tests {
     #[test]
     fn stages_only_selected_addition() {
         // lines: 0 ' a', 1 '-b', 2 '+B', 3 '+extra', 4 ' c', 5 ' d'
-        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[3])], false).unwrap().unwrap();
+        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[3])], false)
+            .unwrap()
+            .unwrap();
         // '-b' stays as context, '+B' dropped, '+extra' added.
         assert_eq!(p, "--- a/f\n+++ b/f\n@@ -1,4 +1,5 @@ ctx\n a\n b\n+extra\n c\n d\n");
     }
 
     #[test]
     fn stages_replacement_pair() {
-        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[1, 2])], false).unwrap().unwrap();
+        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[1, 2])], false)
+            .unwrap()
+            .unwrap();
         assert_eq!(p, "--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@ ctx\n a\n-b\n+B\n c\n d\n");
     }
 
     #[test]
     fn reverse_keeps_unselected_additions_as_context() {
-        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[3])], true).unwrap().unwrap();
+        let p = build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[3])], true)
+            .unwrap()
+            .unwrap();
         assert_eq!(p, "--- a/f\n+++ b/f\n@@ -1,4 +1,5 @@ ctx\n a\n B\n+extra\n c\n d\n");
     }
 
@@ -214,16 +219,26 @@ mod tests {
     fn no_eol_marker_follows_its_line() {
         let h = parse_raw("@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n");
         // Select only the addition: the deletion becomes context and keeps its marker.
-        let p = build_patch("f", &h, &[sel("@@ -1 +1 @@", &[2])], false).unwrap().unwrap();
-        assert!(p.contains(" a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n"), "{p}");
+        let p = build_patch("f", &h, &[sel("@@ -1 +1 @@", &[2])], false)
+            .unwrap()
+            .unwrap();
+        assert!(
+            p.contains(" a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n"),
+            "{p}"
+        );
         // Select only the deletion: the dropped addition takes its marker with it.
-        let p = build_patch("f", &h, &[sel("@@ -1 +1 @@", &[0])], false).unwrap().unwrap();
+        let p = build_patch("f", &h, &[sel("@@ -1 +1 @@", &[0])], false)
+            .unwrap()
+            .unwrap();
         assert!(p.ends_with("-a\n\\ No newline at end of file\n"), "{p}");
     }
 
     #[test]
     fn empty_selection_and_stale_header() {
-        assert_eq!(build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[])], false).unwrap(), None);
+        assert_eq!(
+            build_patch("f", &hunks(), &[sel("@@ -1,4 +1,5 @@ ctx", &[])], false).unwrap(),
+            None
+        );
         assert!(matches!(
             build_patch("f", &hunks(), &[sel("@@ -9 +9 @@", &[1])], false),
             Err(AppError::Conflict(_))

@@ -32,7 +32,10 @@ fn hosting_info_follows_the_branch_remote_and_default_branch() {
     assert_eq!((i.provider.as_str(), i.remote.as_str()), ("github", "origin"));
     assert_eq!(i.repo_url, "https://github.com/acme/widgets");
     assert!(!i.repo_url.contains("token"), "credentials must never reach a link");
-    assert_eq!(i.pr_create_url.as_deref(), Some("https://github.com/acme/widgets/compare/feat/a?expand=1"));
+    assert_eq!(
+        i.pr_create_url.as_deref(),
+        Some("https://github.com/acme/widgets/compare/feat/a?expand=1")
+    );
 
     // A branch tracking another remote uses that remote, and the fetched default branch becomes the base.
     f.git(&["config", "branch.feat/a.remote", "up"]);
@@ -59,7 +62,11 @@ fn unknown_hosts_need_a_configured_provider() {
 fn a_repo_without_remotes_says_so() {
     let f = Fixture::new();
     f.commit_file("a.txt", "x\n", "init");
-    assert!(open(&f).hosting_info(None).unwrap_err().to_string().contains("no remotes"));
+    assert!(open(&f)
+        .hosting_info(None)
+        .unwrap_err()
+        .to_string()
+        .contains("no remotes"));
 }
 
 fn write_repo_commands(f: &Fixture, body: &str) {
@@ -84,7 +91,10 @@ fn repo_commands_are_inert_until_trusted_and_distrusted_when_edited() {
     assert!(set.has_repo_file && !set.repo_trusted && set.repo.is_empty());
     let none = Selection::default();
     let no_answers = HashMap::new();
-    let err = repo.run_custom(&user, &trust, "repo", "show", &none, &no_answers).unwrap_err().to_string();
+    let err = repo
+        .run_custom(&user, &trust, "repo", "show", &none, &no_answers)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("not trusted"), "{err}");
 
     // Trusting needs the digest the user was shown.
@@ -94,7 +104,9 @@ fn repo_commands_are_inert_until_trusted_and_distrusted_when_edited() {
     assert!(set.repo_trusted);
     assert_eq!(set.repo.len(), 2);
     assert_eq!(set.repo[1].context, CommandContext::Commits);
-    let out = repo.run_custom(&user, &trust, "repo", "show", &none, &no_answers).unwrap();
+    let out = repo
+        .run_custom(&user, &trust, "repo", "show", &none, &no_answers)
+        .unwrap();
     assert_eq!((out.code, out.stdout.trim()), (0, "main"));
 
     // Editing the file (e.g. a pull brought a new version) revokes trust until it is reviewed again.
@@ -115,21 +127,35 @@ fn placeholders_prompts_and_selection_fill_the_argv_safely() {
     let set = repo.custom_commands(&user, &trust);
     repo.trust_repo_commands(&trust, &set.repo_digest).unwrap();
 
-    let sel = Selection { commit: Some(head.clone()), ..Default::default() };
+    let sel = Selection {
+        commit: Some(head.clone()),
+        ..Default::default()
+    };
     let mut answers = HashMap::new();
     answers.insert("name".to_string(), "v1.0".to_string());
-    let (_, argv) = repo.resolve_custom(&user, &trust, "repo", "tagit", &sel, &answers).unwrap();
+    let (_, argv) = repo
+        .resolve_custom(&user, &trust, "repo", "tagit", &sel, &answers)
+        .unwrap();
     assert_eq!(argv, ["git", "tag", "v1.0", head.as_str()]);
     let out = repo.run_custom(&user, &trust, "repo", "tagit", &sel, &answers).unwrap();
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert_eq!(f.git(&["tag", "--list"]).trim(), "v1.0");
 
     // Missing selection, missing answer and an option-like answer are all refused before anything runs.
-    let e = repo.resolve_custom(&user, &trust, "repo", "tagit", &Selection::default(), &answers).unwrap_err().to_string();
+    let e = repo
+        .resolve_custom(&user, &trust, "repo", "tagit", &Selection::default(), &answers)
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("selected commit"), "{e}");
-    assert!(repo.resolve_custom(&user, &trust, "repo", "tagit", &sel, &HashMap::new()).is_err());
+    assert!(repo
+        .resolve_custom(&user, &trust, "repo", "tagit", &sel, &HashMap::new())
+        .is_err());
     answers.insert("name".into(), "--delete".into());
-    assert!(repo.resolve_custom(&user, &trust, "repo", "tagit", &sel, &answers).unwrap_err().to_string().contains("option"));
+    assert!(repo
+        .resolve_custom(&user, &trust, "repo", "tagit", &sel, &answers)
+        .unwrap_err()
+        .to_string()
+        .contains("option"));
 
     // A failing command reports its exit code instead of an error.
     answers.insert("name".into(), "v1.0".into()); // already exists now
@@ -147,10 +173,18 @@ fn user_commands_load_without_trust_and_unknown_sources_are_refused() {
     std::fs::write(&user, r#"{"commands":[{"id":"u","title":"U","context":"global","run":["git","--version"]}, {"id":"","title":"bad","context":"global","run":["x"]}]}"#).unwrap();
     let set = repo.custom_commands(&user, &trust);
     assert_eq!(set.user.len(), 1);
-    assert_eq!(set.errors.len(), 1, "the invalid entry is reported, not silently dropped");
-    let out = repo.run_custom(&user, &trust, "user", "u", &Selection::default(), &HashMap::new()).unwrap();
+    assert_eq!(
+        set.errors.len(),
+        1,
+        "the invalid entry is reported, not silently dropped"
+    );
+    let out = repo
+        .run_custom(&user, &trust, "user", "u", &Selection::default(), &HashMap::new())
+        .unwrap();
     assert!(out.stdout.starts_with("git version"));
-    assert!(repo.run_custom(&user, &trust, "elsewhere", "u", &Selection::default(), &HashMap::new()).is_err());
+    assert!(repo
+        .run_custom(&user, &trust, "elsewhere", "u", &Selection::default(), &HashMap::new())
+        .is_err());
 }
 
 #[test]
@@ -179,15 +213,28 @@ fn menus_can_be_fed_by_a_command_and_outputs_have_modes() {
     assert_eq!(set.errors.len(), 3, "{:?}", set.errors);
     assert_eq!(set.user[0].output, gt_core::CommandOutput::Toast);
     assert_eq!(set.user[1].output, gt_core::CommandOutput::Silent);
-    assert_eq!(set.user[2].output, gt_core::CommandOutput::Dialog, "dialog is the default");
+    assert_eq!(
+        set.user[2].output,
+        gt_core::CommandOutput::Dialog,
+        "dialog is the default"
+    );
 
     let none = Selection::default();
-    let opts = repo.menu_options(&user, &trust, "user", "pick", "target", &none, &HashMap::new()).unwrap();
-    assert!(opts.contains(&"main".to_string()) && opts.contains(&"feature-b".to_string()), "{opts:?}");
+    let opts = repo
+        .menu_options(&user, &trust, "user", "pick", "target", &none, &HashMap::new())
+        .unwrap();
+    assert!(
+        opts.contains(&"main".to_string()) && opts.contains(&"feature-b".to_string()),
+        "{opts:?}"
+    );
 
     // Only command-fed menus of a real command can be asked for.
-    assert!(repo.menu_options(&user, &trust, "user", "pick", "nope", &none, &HashMap::new()).is_err());
-    assert!(repo.menu_options(&user, &trust, "user", "plain", "target", &none, &HashMap::new()).is_err());
+    assert!(repo
+        .menu_options(&user, &trust, "user", "pick", "nope", &none, &HashMap::new())
+        .is_err());
+    assert!(repo
+        .menu_options(&user, &trust, "user", "plain", "target", &none, &HashMap::new())
+        .is_err());
 
     // Any chosen value is substituted like typed input (so an option-like one is still refused).
     let mut answers = HashMap::new();
@@ -195,20 +242,31 @@ fn menus_can_be_fed_by_a_command_and_outputs_have_modes() {
     let out = repo.run_custom(&user, &trust, "user", "pick", &none, &answers).unwrap();
     assert_eq!(out.code, 0, "{}", out.stderr);
     answers.insert("target".to_string(), "--all".to_string());
-    assert!(repo.resolve_custom(&user, &trust, "user", "pick", &none, &answers).is_err());
+    assert!(repo
+        .resolve_custom(&user, &trust, "user", "pick", &none, &answers)
+        .is_err());
 }
 
 #[test]
 fn policy_off_refuses_to_run_and_says_why() {
     let f = Fixture::new();
-    f.commit_file("a.txt", "x
-", "init");
+    f.commit_file(
+        "a.txt", "x
+", "init",
+    );
     let repo = open(&f);
     let (user, trust) = config(&f);
-    std::fs::write(&user, r#"{"commands":[{"id":"u","title":"U","context":"global","run":["git","--version"]}]}"#).unwrap();
+    std::fs::write(
+        &user,
+        r#"{"commands":[{"id":"u","title":"U","context":"global","run":["git","--version"]}]}"#,
+    )
+    .unwrap();
     std::fs::write(user.with_file_name("policy.json"), r#"{"customCommands":"off"}"#).unwrap();
     assert!(repo.custom_commands(&user, &trust).disabled_by_policy);
-    let e = repo.run_custom(&user, &trust, "user", "u", &Selection::default(), &HashMap::new()).unwrap_err().to_string();
+    let e = repo
+        .run_custom(&user, &trust, "user", "u", &Selection::default(), &HashMap::new())
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("policy.json"), "{e}");
 }
 
@@ -227,8 +285,13 @@ fn a_menu_command_that_fails_or_prints_nothing_is_an_error() {
     )
     .unwrap();
     let none = Selection::default();
-    assert!(repo.menu_options(&user, &trust, "user", "fails", "m", &none, &HashMap::new()).is_err());
-    let e = repo.menu_options(&user, &trust, "user", "empty", "m", &none, &HashMap::new()).unwrap_err().to_string();
+    assert!(repo
+        .menu_options(&user, &trust, "user", "fails", "m", &none, &HashMap::new())
+        .is_err());
+    let e = repo
+        .menu_options(&user, &trust, "user", "empty", "m", &none, &HashMap::new())
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("no options"), "{e}");
 }
 
@@ -246,15 +309,29 @@ fn blob_diff_reports_sizes_and_previews_images_only() {
     assert!(d.old.as_deref().unwrap().starts_with("data:image/png;base64,"));
     assert!(d.new.is_some() && !d.too_large);
 
-    let c = repo.blob_diff(&DiffSpec::Commit { oid: "HEAD~1".into(), path: "pic.png".into() }).unwrap();
+    let c = repo
+        .blob_diff(&DiffSpec::Commit {
+            oid: "HEAD~1".into(),
+            path: "pic.png".into(),
+        })
+        .unwrap();
     assert_eq!(c.old_size, None, "the first commit that adds a file has no old side");
     assert_eq!(c.new_size, Some(7));
 
-    let b = repo.blob_diff(&DiffSpec::Commit { oid: "HEAD".into(), path: "blob.bin".into() }).unwrap();
+    let b = repo
+        .blob_diff(&DiffSpec::Commit {
+            oid: "HEAD".into(),
+            path: "blob.bin".into(),
+        })
+        .unwrap();
     assert_eq!(b.new_size, Some(3));
     assert!(b.new.is_none(), "non-images are never embedded");
 
-    assert!(repo.blob_diff(&DiffSpec::Unstaged { path: "missing.png".into() }).is_err());
+    assert!(repo
+        .blob_diff(&DiffSpec::Unstaged {
+            path: "missing.png".into()
+        })
+        .is_err());
 }
 
 #[test]

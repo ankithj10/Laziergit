@@ -28,7 +28,11 @@ pub fn base64(data: &[u8]) -> String {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
         out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
     }
     out
@@ -45,7 +49,10 @@ impl Repo {
     fn side_size(&self, side: &Side, path: &str) -> Option<u64> {
         match side {
             Side::Absent => None,
-            Side::Worktree => std::fs::metadata(self.root.join(path)).ok().filter(|m| m.is_file()).map(|m| m.len()),
+            Side::Worktree => std::fs::metadata(self.root.join(path))
+                .ok()
+                .filter(|m| m.is_file())
+                .map(|m| m.len()),
             Side::Object(obj) => self
                 .git
                 .read(&self.root, ["cat-file", "-s", obj.as_str()])
@@ -58,31 +65,52 @@ impl Repo {
         match side {
             Side::Absent => None,
             Side::Worktree => std::fs::read(self.root.join(path)).ok(),
-            Side::Object(obj) => self.git.read(&self.root, ["cat-file", "blob", obj.as_str()]).ok().map(|o| o.stdout),
+            Side::Object(obj) => self
+                .git
+                .read(&self.root, ["cat-file", "blob", obj.as_str()])
+                .ok()
+                .map(|o| o.stdout),
         }
     }
 
     pub fn blob_diff(&self, spec: &DiffSpec) -> AppResult<BlobDiff> {
         let (old, new, path) = match spec {
             DiffSpec::Unstaged { path } => (Side::Object(format!(":{path}")), Side::Worktree, path),
-            DiffSpec::Staged { path } => (Side::Object(format!("HEAD:{path}")), Side::Object(format!(":{path}")), path),
+            DiffSpec::Staged { path } => (
+                Side::Object(format!("HEAD:{path}")),
+                Side::Object(format!(":{path}")),
+                path,
+            ),
             DiffSpec::Commit { oid, path } => {
                 check_arg("commit", oid)?;
-                let has_parent = self.git.read(&self.root, ["rev-parse", "--verify", "--quiet", &format!("{oid}^")]).is_ok();
-                let old = if has_parent { Side::Object(format!("{oid}^:{path}")) } else { Side::Absent };
+                let has_parent = self
+                    .git
+                    .read(&self.root, ["rev-parse", "--verify", "--quiet", &format!("{oid}^")])
+                    .is_ok();
+                let old = if has_parent {
+                    Side::Object(format!("{oid}^:{path}"))
+                } else {
+                    Side::Absent
+                };
                 (old, Side::Object(format!("{oid}:{path}")), path)
             }
             DiffSpec::Compare { from, to, path } => {
                 check_arg("ref", from)?;
                 check_arg("ref", to)?;
-                (Side::Object(format!("{from}:{path}")), Side::Object(format!("{to}:{path}")), path)
+                (
+                    Side::Object(format!("{from}:{path}")),
+                    Side::Object(format!("{to}:{path}")),
+                    path,
+                )
             }
         };
         check_arg("path", path)?;
         let mime = image_mime(path);
         let (old_size, new_size) = (self.side_size(&old, path), self.side_size(&new, path));
         if old_size.is_none() && new_size.is_none() {
-            return Err(AppError::InvalidArgument(format!("{path} does not exist on either side")));
+            return Err(AppError::InvalidArgument(format!(
+                "{path} does not exist on either side"
+            )));
         }
         let too_large = old_size.max(new_size).is_some_and(|s| s > PREVIEW_CAP);
         let url = |side: &Side| -> Option<String> {
@@ -109,7 +137,15 @@ mod tests {
 
     #[test]
     fn base64_matches_the_rfc_vectors() {
-        for (i, o) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")] {
+        for (i, o) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
             assert_eq!(base64(i.as_bytes()), o);
         }
     }

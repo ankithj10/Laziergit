@@ -59,7 +59,11 @@ pub fn run() {
         .manage(state::AppState::new(data_dir.clone()))
         .setup(move |app| {
             if let Err(msg) = prepared {
-                app.dialog().message(&msg).title("LazierGit").kind(MessageDialogKind::Error).blocking_show();
+                app.dialog()
+                    .message(&msg)
+                    .title("LazierGit")
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
                 return Err(msg.into());
             }
             // Without the bridge, network commands still work; they just cannot prompt.

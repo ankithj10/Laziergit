@@ -16,14 +16,54 @@ struct Preset {
 }
 
 const PRESETS: &[Preset] = &[
-    Preset { id: "vscode", label: "Visual Studio Code", exes: &["code.cmd", "code"], args: &["--goto", "{path}:{line}"] },
-    Preset { id: "vscode-insiders", label: "VS Code Insiders", exes: &["code-insiders.cmd", "code-insiders"], args: &["--goto", "{path}:{line}"] },
-    Preset { id: "cursor", label: "Cursor", exes: &["cursor.cmd", "cursor"], args: &["--goto", "{path}:{line}"] },
-    Preset { id: "sublime", label: "Sublime Text", exes: &["subl.exe", "subl"], args: &["{path}:{line}"] },
-    Preset { id: "notepad++", label: "Notepad++", exes: &["notepad++.exe", "notepad++"], args: &["-n{line}", "{path}"] },
-    Preset { id: "idea", label: "IntelliJ IDEA", exes: &["idea64.exe", "idea.cmd", "idea"], args: &["--line", "{line}", "{path}"] },
-    Preset { id: "zed", label: "Zed", exes: &["zed.exe", "zed"], args: &["{path}:{line}"] },
-    Preset { id: "notepad", label: "Notepad", exes: &["notepad.exe"], args: &["{path}"] },
+    Preset {
+        id: "vscode",
+        label: "Visual Studio Code",
+        exes: &["code.cmd", "code"],
+        args: &["--goto", "{path}:{line}"],
+    },
+    Preset {
+        id: "vscode-insiders",
+        label: "VS Code Insiders",
+        exes: &["code-insiders.cmd", "code-insiders"],
+        args: &["--goto", "{path}:{line}"],
+    },
+    Preset {
+        id: "cursor",
+        label: "Cursor",
+        exes: &["cursor.cmd", "cursor"],
+        args: &["--goto", "{path}:{line}"],
+    },
+    Preset {
+        id: "sublime",
+        label: "Sublime Text",
+        exes: &["subl.exe", "subl"],
+        args: &["{path}:{line}"],
+    },
+    Preset {
+        id: "notepad++",
+        label: "Notepad++",
+        exes: &["notepad++.exe", "notepad++"],
+        args: &["-n{line}", "{path}"],
+    },
+    Preset {
+        id: "idea",
+        label: "IntelliJ IDEA",
+        exes: &["idea64.exe", "idea.cmd", "idea"],
+        args: &["--line", "{line}", "{path}"],
+    },
+    Preset {
+        id: "zed",
+        label: "Zed",
+        exes: &["zed.exe", "zed"],
+        args: &["{path}:{line}"],
+    },
+    Preset {
+        id: "notepad",
+        label: "Notepad",
+        exes: &["notepad.exe"],
+        args: &["{path}"],
+    },
 ];
 
 /// The system default application for the file type.
@@ -111,7 +151,9 @@ pub fn resolve_in_repo(root: &Path, rel: &str) -> AppResult<PathBuf> {
         .map_err(|_| AppError::InvalidArgument(format!("{rel} does not exist in the working tree")))?;
     let canon_root = root.canonicalize().map_err(|e| AppError::Unknown(e.to_string()))?;
     if !canon.starts_with(&canon_root) {
-        return Err(AppError::InvalidArgument(format!("{rel} resolves outside the repository")));
+        return Err(AppError::InvalidArgument(format!(
+            "{rel} resolves outside the repository"
+        )));
     }
     Ok(canon)
 }
@@ -139,13 +181,19 @@ impl Repo {
             .find_map(|e| which(e))
             .ok_or_else(|| AppError::InvalidArgument(format!("{} was not found on PATH", p.label)))?;
         let mut cmd = Command::new(exe);
-        cmd.args(&args).current_dir(&self.root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.args(&args)
+            .current_dir(&self.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let mut child = cmd.spawn().map_err(|e| AppError::Unknown(format!("could not start {}: {e}", p.label)))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AppError::Unknown(format!("could not start {}: {e}", p.label)))?;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -160,7 +208,8 @@ pub fn open_default(full: &str) -> AppResult<()> {
     {
         use std::os::windows::process::CommandExt;
         cmd = Command::new("rundll32.exe");
-        cmd.args(["url.dll,FileProtocolHandler", full]).creation_flags(0x0800_0000);
+        cmd.args(["url.dll,FileProtocolHandler", full])
+            .creation_flags(0x0800_0000);
     }
     #[cfg(target_os = "macos")]
     {
@@ -173,7 +222,9 @@ pub fn open_default(full: &str) -> AppResult<()> {
         cmd.arg(full);
     }
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| AppError::Unknown(format!("could not open the file: {e}")))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AppError::Unknown(format!("could not open the file: {e}")))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -186,11 +237,17 @@ mod tests {
 
     #[test]
     fn line_numbers_are_placed_per_editor() {
-        assert_eq!(build_args("vscode", "/r/a.rs", Some(7)).unwrap(), ["--goto", "/r/a.rs:7"]);
+        assert_eq!(
+            build_args("vscode", "/r/a.rs", Some(7)).unwrap(),
+            ["--goto", "/r/a.rs:7"]
+        );
         assert_eq!(build_args("vscode", "/r/a.rs", None).unwrap(), ["--goto", "/r/a.rs"]);
         assert_eq!(build_args("notepad++", "/r/a.rs", Some(3)).unwrap(), ["-n3", "/r/a.rs"]);
         assert_eq!(build_args("notepad++", "/r/a.rs", None).unwrap(), ["/r/a.rs"]);
-        assert_eq!(build_args("idea", "/r/a.rs", Some(9)).unwrap(), ["--line", "9", "/r/a.rs"]);
+        assert_eq!(
+            build_args("idea", "/r/a.rs", Some(9)).unwrap(),
+            ["--line", "9", "/r/a.rs"]
+        );
         assert_eq!(build_args("idea", "/r/a.rs", None).unwrap(), ["/r/a.rs"]);
         assert!(build_args("rm", "x", None).is_none());
     }

@@ -33,7 +33,9 @@ pub fn parse(text: &str) -> AppResult<Vec<ConflictSegment>> {
             State::Text => {
                 if let Some(label) = marker(line, '<') {
                     if !plain.is_empty() {
-                        segs.push(ConflictSegment::Text { text: std::mem::take(&mut plain) });
+                        segs.push(ConflictSegment::Text {
+                            text: std::mem::take(&mut plain),
+                        });
                     }
                     ours_label = label.to_string();
                     has_base = false;
@@ -87,7 +89,10 @@ pub fn parse(text: &str) -> AppResult<Vec<ConflictSegment>> {
 
 /// Rebuild the file from segments, applying one resolution per block in order.
 pub fn resolve(segs: &[ConflictSegment], choices: &[Resolution]) -> AppResult<String> {
-    let blocks = segs.iter().filter(|s| matches!(s, ConflictSegment::Block { .. })).count();
+    let blocks = segs
+        .iter()
+        .filter(|s| matches!(s, ConflictSegment::Block { .. }))
+        .count();
     if blocks != choices.len() {
         return Err(AppError::Conflict(format!(
             "the file changed since it was shown ({blocks} conflicts now, {} resolutions given)",
@@ -131,7 +136,8 @@ impl Repo {
     /// Parse the conflict markers of an unmerged text file.
     pub fn conflict_file(&self, path: &str) -> AppResult<ConflictFile> {
         self.require_conflicted(path)?;
-        let bytes = std::fs::read(self.root.join(path)).map_err(|e| AppError::InvalidArgument(format!("cannot read {path}: {e}")))?;
+        let bytes = std::fs::read(self.root.join(path))
+            .map_err(|e| AppError::InvalidArgument(format!("cannot read {path}: {e}")))?;
         let text = String::from_utf8(bytes)
             .map_err(|_| AppError::InvalidArgument("file is not valid UTF-8; resolve it with ours/theirs".into()))?;
         Ok(ConflictFile {
@@ -144,7 +150,8 @@ impl Repo {
     pub fn resolve_conflict(&self, path: &str, choices: &[Resolution]) -> AppResult<()> {
         let file = self.conflict_file(path)?;
         let merged = resolve(&file.segments, choices)?;
-        std::fs::write(self.root.join(path), merged).map_err(|e| AppError::Unknown(format!("cannot write {path}: {e}")))?;
+        std::fs::write(self.root.join(path), merged)
+            .map_err(|e| AppError::Unknown(format!("cannot write {path}: {e}")))?;
         self.git.write(&self.root, ["add", "--", path]).map(|_| ())
     }
 

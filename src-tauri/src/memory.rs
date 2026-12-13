@@ -18,7 +18,11 @@ fn apply(window: &tauri::WebviewWindow, low: bool) -> Result<(), String> {
     use windows_core::Interface;
     window
         .with_webview(move |wv| {
-            let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let level = if low {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            };
             // SAFETY: called on the main thread with the live controller Tauri hands out.
             unsafe {
                 if let Ok(core) = wv.controller().CoreWebView2() {

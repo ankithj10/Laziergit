@@ -78,7 +78,10 @@ impl Repo {
             ("REVERT_HEAD", "reverting"),
             ("BISECT_LOG", "bisecting"),
         ];
-        marks.iter().find(|(f, _)| dir.join(f).exists()).map(|(_, n)| n.to_string())
+        marks
+            .iter()
+            .find(|(f, _)| dir.join(f).exists())
+            .map(|(_, n)| n.to_string())
     }
 
     /// Stage paths (`git add -- <paths>`). Paths are always passed after `--`.

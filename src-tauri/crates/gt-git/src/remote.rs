@@ -9,7 +9,9 @@ pub(crate) fn check_url(url: &str) -> AppResult<()> {
         .find("::")
         .is_some_and(|i| url[..i].chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)));
     if helper {
-        return Err(AppError::InvalidArgument("remote-helper URLs (scheme::) are not allowed".into()));
+        return Err(AppError::InvalidArgument(
+            "remote-helper URLs (scheme::) are not allowed".into(),
+        ));
     }
     Ok(())
 }
@@ -25,8 +27,12 @@ fn check_tag(tag: &str) -> AppResult<()> {
 pub fn parse_remotes(raw: &str) -> Vec<RemoteEntry> {
     let mut v: Vec<RemoteEntry> = Vec::new();
     for line in raw.lines() {
-        let Some((name, rest)) = line.split_once('\t') else { continue };
-        let Some((url, kind)) = rest.rsplit_once(' ') else { continue };
+        let Some((name, rest)) = line.split_once('\t') else {
+            continue;
+        };
+        let Some((url, kind)) = rest.rsplit_once(' ') else {
+            continue;
+        };
         let url = redact(url);
         let i = match v.iter().position(|r| r.name == name) {
             Some(i) => i,
@@ -121,7 +127,9 @@ impl Repo {
     // ---- remotes ----
 
     pub fn remotes(&self) -> AppResult<Vec<RemoteEntry>> {
-        Ok(parse_remotes(&self.git.read(&self.root, ["remote", "-v"])?.stdout_str()))
+        Ok(parse_remotes(
+            &self.git.read(&self.root, ["remote", "-v"])?.stdout_str(),
+        ))
     }
 
     pub fn add_remote(&self, name: &str, url: &str) -> AppResult<()> {
@@ -198,7 +206,11 @@ impl Repo {
         check_tag(tag)?;
         let spec = format!("refs/tags/{tag}");
         self.git
-            .write_streaming(&self.root, ["push", "--progress", "--delete", remote, spec.as_str()], ctl)
+            .write_streaming(
+                &self.root,
+                ["push", "--progress", "--delete", remote, spec.as_str()],
+                ctl,
+            )
             .map(|_| ())
     }
 }

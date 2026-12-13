@@ -95,10 +95,16 @@ fn plan_undo(entries: &[ReflogEntry]) -> Option<Step> {
                 let description = format!("Undo “{}”", e.message);
                 if let Some(rest) = e.message.strip_prefix("checkout: moving from ") {
                     let from = rest.rsplit_once(" to ")?.0;
-                    return Some(Step { description, target: Target::Checkout(from.to_string()) });
+                    return Some(Step {
+                        description,
+                        target: Target::Checkout(from.to_string()),
+                    });
                 }
                 let before = entries.get(end + 1)?;
-                return Some(Step { description, target: Target::Reset(before.oid.clone()) });
+                return Some(Step {
+                    description,
+                    target: Target::Reset(before.oid.clone()),
+                });
             }
         }
         k += 1;
@@ -121,10 +127,16 @@ fn plan_redo(entries: &[ReflogEntry]) -> Option<Step> {
                 if switch_type {
                     let rest = original?.message.strip_prefix("checkout: moving from ")?;
                     let to = rest.rsplit_once(" to ")?.1;
-                    return Some(Step { description, target: Target::Checkout(to.to_string()) });
+                    return Some(Step {
+                        description,
+                        target: Target::Checkout(to.to_string()),
+                    });
                 }
                 let before = entries.get(k + 1)?;
-                return Some(Step { description, target: Target::Reset(before.oid.clone()) });
+                return Some(Step {
+                    description,
+                    target: Target::Reset(before.oid.clone()),
+                });
             }
             _ => return None, // a newer action invalidates the redo chain
         }
@@ -135,9 +147,17 @@ fn plan_redo(entries: &[ReflogEntry]) -> Option<Step> {
 impl Repo {
     pub fn reflog(&self, limit: u32) -> AppResult<Vec<ReflogEntry>> {
         let n = format!("-n{}", limit.clamp(1, 5000));
-        let out = self
-            .git
-            .read(&self.root, ["reflog", "show", "HEAD", n.as_str(), "--date=unix", "--format=%H%x1f%gd%x1f%gs"])?;
+        let out = self.git.read(
+            &self.root,
+            [
+                "reflog",
+                "show",
+                "HEAD",
+                n.as_str(),
+                "--date=unix",
+                "--format=%H%x1f%gd%x1f%gs",
+            ],
+        )?;
         Ok(parse_reflog(&out.stdout_str()))
     }
 
@@ -164,23 +184,34 @@ impl Repo {
 
     fn run_step(&self, step: &Step, action: &str) -> AppResult<()> {
         if let Some(op) = self.operation() {
-            return Err(AppError::InvalidArgument(format!("finish or abort the {op} operation first")));
+            return Err(AppError::InvalidArgument(format!(
+                "finish or abort the {op} operation first"
+            )));
         }
         let env = [("GIT_REFLOG_ACTION", action)];
         match &step.target {
             Target::Reset(oid) => {
                 self.backup_head();
-                self.git.write_env(&self.root, ["reset", "--keep", oid.as_str()], &env).map(|_| ())
+                self.git
+                    .write_env(&self.root, ["reset", "--keep", oid.as_str()], &env)
+                    .map(|_| ())
             }
             Target::Checkout(name) => {
                 let is_branch = self
                     .git
-                    .read(&self.root, ["rev-parse", "-q", "--verify", &format!("refs/heads/{name}")])
+                    .read(
+                        &self.root,
+                        ["rev-parse", "-q", "--verify", &format!("refs/heads/{name}")],
+                    )
                     .is_ok();
                 if is_branch {
-                    self.git.write_env(&self.root, ["switch", name.as_str()], &env).map(|_| ())
+                    self.git
+                        .write_env(&self.root, ["switch", name.as_str()], &env)
+                        .map(|_| ())
                 } else {
-                    self.git.write_env(&self.root, ["switch", "--detach", name.as_str()], &env).map(|_| ())
+                    self.git
+                        .write_env(&self.root, ["switch", "--detach", name.as_str()], &env)
+                        .map(|_| ())
                 }
             }
         }
@@ -221,18 +252,34 @@ mod tests {
     #[test]
     fn repeated_undo_walks_back_and_redo_walks_forward() {
         // two actions, then one undo: next undo targets the earlier action; redo returns to the tip.
-        let l = log(&["lazier-git-undo: updating HEAD", "commit: b", "commit: a", "commit (initial): z"]);
+        let l = log(&[
+            "lazier-git-undo: updating HEAD",
+            "commit: b",
+            "commit: a",
+            "commit (initial): z",
+        ]);
         assert_eq!(plan_undo(&l).unwrap().target, Target::Reset("o1".into()));
         assert_eq!(plan_redo(&l).unwrap().target, Target::Reset("o3".into()));
         // After redoing, undo targets "b" again and there is nothing left to redo.
-        let l = log(&["lazier-git-redo: updating HEAD", "lazier-git-undo: updating HEAD", "commit: b", "commit: a", "commit (initial): z"]);
+        let l = log(&[
+            "lazier-git-redo: updating HEAD",
+            "lazier-git-undo: updating HEAD",
+            "commit: b",
+            "commit: a",
+            "commit (initial): z",
+        ]);
         assert_eq!(plan_undo(&l).unwrap().target, Target::Reset("o2".into()));
         assert_eq!(plan_redo(&l), None);
     }
 
     #[test]
     fn a_new_action_clears_redo() {
-        let l = log(&["commit: c", "lazier-git-undo: updating HEAD", "commit: b", "commit (initial): z"]);
+        let l = log(&[
+            "commit: c",
+            "lazier-git-undo: updating HEAD",
+            "commit: b",
+            "commit (initial): z",
+        ]);
         assert_eq!(plan_redo(&l), None);
     }
 
@@ -259,14 +306,19 @@ mod tests {
         // State before the rebase started is the "commit: before" entry (index 4, o2).
         assert_eq!(plan_undo(&l).unwrap().target, Target::Reset("o2".into()));
         // Once undone, the next undo must skip the whole rebase, not its pick entries.
-        let mut l2 = vec![ReflogEntry { kind: "undo".into(), message: "lazier-git-undo: updating HEAD".into(), ..l[0].clone() }];
+        let mut l2 = vec![ReflogEntry {
+            kind: "undo".into(),
+            message: "lazier-git-undo: updating HEAD".into(),
+            ..l[0].clone()
+        }];
         l2.extend(l);
         assert_eq!(plan_undo(&l2).unwrap().description, "Undo “commit: before”");
     }
 
     #[test]
     fn parses_reflog_lines() {
-        let e = parse_reflog("abc\x1fHEAD@{1700000000}\x1fcommit: hi\ndef\x1fHEAD@{5}\x1flazier-git-undo: updating HEAD\n");
+        let e =
+            parse_reflog("abc\x1fHEAD@{1700000000}\x1fcommit: hi\ndef\x1fHEAD@{5}\x1flazier-git-undo: updating HEAD\n");
         assert_eq!(e[0].time, 1_700_000_000);
         assert_eq!((e[0].kind.as_str(), e[1].kind.as_str()), ("action", "undo"));
     }

@@ -67,7 +67,10 @@ fn conflicting_rebase_pauses_then_continues() {
     let s = repo.status().unwrap();
     assert_eq!(s.operation, None);
     assert_eq!(read(&f, "file.txt"), "feat1\n");
-    assert_eq!(f.git(&["log", "--format=%s", "-n3"]).lines().collect::<Vec<_>>(), ["feat two", "feat one", "main one"]);
+    assert_eq!(
+        f.git(&["log", "--format=%s", "-n3"]).lines().collect::<Vec<_>>(),
+        ["feat two", "feat one", "main one"]
+    );
 }
 
 #[test]
@@ -85,7 +88,10 @@ fn skip_drops_the_conflicting_commit() {
     let _ = repo.rebase("main");
     repo.rebase_skip().unwrap();
     assert_eq!(repo.status().unwrap().operation, None);
-    assert_eq!(f.git(&["log", "--format=%s", "-n2"]).lines().collect::<Vec<_>>(), ["feat two", "main one"]);
+    assert_eq!(
+        f.git(&["log", "--format=%s", "-n2"]).lines().collect::<Vec<_>>(),
+        ["feat two", "main one"]
+    );
     assert_eq!(read(&f, "file.txt"), "main1\n");
 }
 
@@ -114,10 +120,14 @@ fn manage_remotes() {
     let repo = open(&f);
     assert!(repo.remotes().unwrap().is_empty());
 
-    repo.add_remote("origin", "https://user:secret@example.com/x/y.git").unwrap();
+    repo.add_remote("origin", "https://user:secret@example.com/x/y.git")
+        .unwrap();
     let r = repo.remotes().unwrap();
     assert_eq!(r.len(), 1);
-    assert_eq!(r[0].fetch_url, "https://***@example.com/x/y.git", "credentials never reach the UI");
+    assert_eq!(
+        r[0].fetch_url, "https://***@example.com/x/y.git",
+        "credentials never reach the UI"
+    );
 
     repo.rename_remote("origin", "up").unwrap();
     repo.set_remote_url("up", "https://example.com/z.git").unwrap();
@@ -145,12 +155,22 @@ fn remote_tags_push_list_delete_fetch() {
     assert!(repo.remote_tags("origin", &ctl).unwrap().is_empty());
     repo.push_tag("origin", "v1", &ctl).unwrap();
     repo.push_tag("origin", "v2", &ctl).unwrap();
-    let mut names: Vec<_> = repo.remote_tags("origin", &ctl).unwrap().into_iter().map(|t| t.name).collect();
+    let mut names: Vec<_> = repo
+        .remote_tags("origin", &ctl)
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
     names.sort();
     assert_eq!(names, ["v1", "v2"]);
 
     repo.delete_remote_tag("origin", "v1", &ctl).unwrap();
-    let names: Vec<_> = repo.remote_tags("origin", &ctl).unwrap().into_iter().map(|t| t.name).collect();
+    let names: Vec<_> = repo
+        .remote_tags("origin", &ctl)
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
     assert_eq!(names, ["v2"]);
 
     // A second clone sees the remaining tag after fetching just that remote.

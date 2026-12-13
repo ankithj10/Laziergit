@@ -19,7 +19,9 @@ impl Repo {
                 // Git reports conflicts on stdout and leaves stderr empty, so the generic
                 // classifier cannot see them; the paused-merge marker is authoritative.
                 if self.operation().as_deref() == Some("merging") {
-                    AppError::Conflict(format!("merging {branch} stopped with conflicts; resolve them or abort the merge"))
+                    AppError::Conflict(format!(
+                        "merging {branch} stopped with conflicts; resolve them or abort the merge"
+                    ))
                 } else {
                     e
                 }

@@ -61,7 +61,9 @@ impl Repo {
         check_arg("path", path)?;
         let all = self.worktrees()?;
         if all.first().is_some_and(|m| m.path == path) {
-            return Err(AppError::InvalidArgument("the main working tree cannot be removed".into()));
+            return Err(AppError::InvalidArgument(
+                "the main working tree cannot be removed".into(),
+            ));
         }
         let mut args = vec!["worktree".to_string(), "remove".into()];
         if force {

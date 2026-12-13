@@ -67,13 +67,17 @@ fn kind_of(v: &Value) -> Option<Kind> {
 pub fn parse_layer(text: &str) -> Result<(Map<String, Value>, Vec<String>), String> {
     let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.message().to_string())?;
     let json = serde_json::to_value(table).map_err(|e| e.to_string())?;
-    let Value::Object(obj) = json else { return Ok((Map::new(), vec![])) };
+    let Value::Object(obj) = json else {
+        return Ok((Map::new(), vec![]));
+    };
     let mut out = Map::new();
     let mut warnings = Vec::new();
     for (k, v) in obj {
         match KEYS.iter().find(|(name, _)| *name == k) {
             None => warnings.push(format!("unknown key `{k}` ignored")),
-            Some((_, want)) if kind_of(&v) != Some(*want) => warnings.push(format!("`{k}` has the wrong type, ignored")),
+            Some((_, want)) if kind_of(&v) != Some(*want) => {
+                warnings.push(format!("`{k}` has the wrong type, ignored"))
+            }
             Some(_) => {
                 out.insert(k, v);
             }
@@ -101,7 +105,8 @@ fn read_layer(path: &Path, out: &mut ConfigLayers) {
     }
     let name = path.display().to_string();
     if meta.len() > MAX_FILE {
-        out.errors.push(format!("{name}: larger than {} KiB, ignored", MAX_FILE / 1024));
+        out.errors
+            .push(format!("{name}: larger than {} KiB, ignored", MAX_FILE / 1024));
         return;
     }
     let text = match std::fs::read_to_string(path) {
@@ -125,7 +130,12 @@ fn read_layer(path: &Path, out: &mut ConfigLayers) {
 pub fn layer_paths(global: &Path, root: Option<&Path>) -> Vec<PathBuf> {
     let mut paths = vec![global.to_path_buf()];
     if let Some(root) = root {
-        let mut parents: Vec<PathBuf> = root.ancestors().skip(1).take(MAX_PARENTS).map(|d| d.join(".lazier-git.toml")).collect();
+        let mut parents: Vec<PathBuf> = root
+            .ancestors()
+            .skip(1)
+            .take(MAX_PARENTS)
+            .map(|d| d.join(".lazier-git.toml"))
+            .collect();
         parents.reverse();
         paths.extend(parents);
         let git = root.join(".git");
@@ -165,7 +175,11 @@ fn target(global: &Path, root: Option<&Path>, scope: Scope) -> Result<PathBuf, S
         Scope::User => Ok(global.to_path_buf()),
         Scope::Repo => {
             let git = root.ok_or("open a repository first")?.join(".git");
-            if git.is_dir() { Ok(git.join("lazier-git.toml")) } else { Err("this repository has no .git directory to hold settings".into()) }
+            if git.is_dir() {
+                Ok(git.join("lazier-git.toml"))
+            } else {
+                Err("this repository has no .git directory to hold settings".into())
+            }
         }
     }
 }
@@ -181,8 +195,11 @@ pub fn save(global: &Path, root: Option<&Path>, scope: Scope, values: &Map<Strin
     }
     let path = target(global, root, scope)?;
     let table = toml::Value::try_from(values).map_err(|e| e.to_string())?;
-    let text = format!("# Written by LazierGit. See the lazier-git.schema.json for the keys.
-{}", toml::to_string(&table).map_err(|e| e.to_string())?);
+    let text = format!(
+        "# Written by LazierGit. See the lazier-git.schema.json for the keys.
+{}",
+        toml::to_string(&table).map_err(|e| e.to_string())?
+    );
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -211,7 +228,10 @@ mod tests {
         std::fs::create_dir_all(d.join("repo").join(".git")).unwrap();
         let g = d.join("lazier-git.toml");
         let mut m = Map::new();
-        m.insert("branchColors".into(), serde_json::json!([{ "pattern": "feat/*", "color": "#fff" }]));
+        m.insert(
+            "branchColors".into(),
+            serde_json::json!([{ "pattern": "feat/*", "color": "#fff" }]),
+        );
         m.insert("themeColors".into(), serde_json::json!({ "accent": "#123456" }));
         m.insert("theme".into(), "dark".into());
         save(&g, None, Scope::User, &m).unwrap();
@@ -244,8 +264,13 @@ mod tests {
 
     #[test]
     fn higher_layers_win_and_tables_merge() {
-        let mut a = parse_layer("theme = \"dark\"\n[themeColors]\na = \"1\"\nb = \"2\"\n").unwrap().0;
-        merge(&mut a, parse_layer("theme = \"light\"\n[themeColors]\nb = \"3\"\n").unwrap().0);
+        let mut a = parse_layer("theme = \"dark\"\n[themeColors]\na = \"1\"\nb = \"2\"\n")
+            .unwrap()
+            .0;
+        merge(
+            &mut a,
+            parse_layer("theme = \"light\"\n[themeColors]\nb = \"3\"\n").unwrap().0,
+        );
         assert_eq!(a["theme"], "light");
         assert_eq!(a["themeColors"]["a"], "1");
         assert_eq!(a["themeColors"]["b"], "3");
@@ -257,7 +282,11 @@ mod tests {
         let repo = d.join("work").join("repo");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::fs::write(d.join("global.toml"), "theme = \"dark\"\ndensity = \"compact\"\n").unwrap();
-        std::fs::write(d.join("work").join(".lazier-git.toml"), "density = \"comfortable\"\nlayout = \"portrait\"\n").unwrap();
+        std::fs::write(
+            d.join("work").join(".lazier-git.toml"),
+            "density = \"comfortable\"\nlayout = \"portrait\"\n",
+        )
+        .unwrap();
         std::fs::write(repo.join(".git").join("lazier-git.toml"), "layout = \"landscape\"\n").unwrap();
         std::fs::write(repo.join(".lazier-git.toml"), "theme = \"light\"\n").unwrap();
         let l = load(&d.join("global.toml"), Some(&repo));

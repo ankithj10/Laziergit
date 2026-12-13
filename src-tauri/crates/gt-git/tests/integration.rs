@@ -342,7 +342,10 @@ fn tags_create_list_delete() {
     assert!(tags.iter().find(|t| t.name == "v2").unwrap().annotated);
     assert!(!tags.iter().find(|t| t.name == "v1").unwrap().annotated);
     let head = f.git(&["rev-parse", "HEAD"]);
-    assert!(tags.iter().all(|t| t.oid == head.trim()), "annotated tags peel to the commit");
+    assert!(
+        tags.iter().all(|t| t.oid == head.trim()),
+        "annotated tags peel to the commit"
+    );
     repo.delete_tag("v1").unwrap();
     assert_eq!(repo.tags().unwrap().len(), 1);
     assert!(repo.create_tag("-bad", None, "").is_err());
@@ -392,7 +395,10 @@ fn hard_reset_keeps_a_backup_ref() {
 }
 
 fn hunk_of(repo: &Repo, path: &str, ctx: u32) -> gt_core::Hunk {
-    let opts = gt_core::DiffOptions { context: ctx, ignore_whitespace: false };
+    let opts = gt_core::DiffOptions {
+        context: ctx,
+        ignore_whitespace: false,
+    };
     repo.diff_with(&gt_core::DiffSpec::Unstaged { path: path.into() }, &opts)
         .unwrap()
         .hunks
@@ -400,7 +406,10 @@ fn hunk_of(repo: &Repo, path: &str, ctx: u32) -> gt_core::Hunk {
 }
 
 fn pick(h: &gt_core::Hunk, lines: &[u32]) -> Vec<gt_core::HunkSelection> {
-    vec![gt_core::HunkSelection { header: h.header.clone(), lines: lines.to_vec() }]
+    vec![gt_core::HunkSelection {
+        header: h.header.clone(),
+        lines: lines.to_vec(),
+    }]
 }
 
 #[test]
@@ -411,20 +420,35 @@ fn stage_and_unstage_individual_lines() {
     let repo = open(&f);
     let h = hunk_of(&repo, "a.txt", 3);
     // Find the indices of '+TWO' and '-2' only.
-    let idx = |kind: gt_core::LineKind, t: &str| h.lines.iter().position(|l| l.kind == kind && l.text == t).unwrap() as u32;
+    let idx =
+        |kind: gt_core::LineKind, t: &str| h.lines.iter().position(|l| l.kind == kind && l.text == t).unwrap() as u32;
     let sel = [idx(gt_core::LineKind::Del, "2"), idx(gt_core::LineKind::Add, "TWO")];
 
     repo.apply_selection("a.txt", &pick(&h, &sel), true, 3).unwrap();
-    assert_eq!(f.git(&["show", ":a.txt"]), "1\nTWO\n3\n4\n5\n", "only the chosen change is staged");
-    assert_eq!(std::fs::read_to_string(f.path().join("a.txt")).unwrap(), "1\nTWO\n3\n4\nFIVE\n6\n", "worktree untouched");
+    assert_eq!(
+        f.git(&["show", ":a.txt"]),
+        "1\nTWO\n3\n4\n5\n",
+        "only the chosen change is staged"
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.path().join("a.txt")).unwrap(),
+        "1\nTWO\n3\n4\nFIVE\n6\n",
+        "worktree untouched"
+    );
 
     // Unstage just that change again.
     let staged = repo
-        .diff_with(&gt_core::DiffSpec::Staged { path: "a.txt".into() }, &gt_core::DiffOptions::default())
+        .diff_with(
+            &gt_core::DiffSpec::Staged { path: "a.txt".into() },
+            &gt_core::DiffOptions::default(),
+        )
         .unwrap();
     let sh = &staged.hunks[0];
     let all: Vec<u32> = (0..sh.lines.len() as u32).collect();
-    let picks = vec![gt_core::HunkSelection { header: sh.header.clone(), lines: all }];
+    let picks = vec![gt_core::HunkSelection {
+        header: sh.header.clone(),
+        lines: all,
+    }];
     repo.apply_selection("a.txt", &picks, false, 3).unwrap();
     assert_eq!(f.git(&["show", ":a.txt"]), "1\n2\n3\n4\n5\n");
 }
@@ -437,12 +461,23 @@ fn partial_unstage_leaves_other_lines_staged() {
     f.git(&["add", "a.txt"]);
     let repo = open(&f);
     let staged = repo
-        .diff_with(&gt_core::DiffSpec::Staged { path: "a.txt".into() }, &gt_core::DiffOptions::default())
+        .diff_with(
+            &gt_core::DiffSpec::Staged { path: "a.txt".into() },
+            &gt_core::DiffOptions::default(),
+        )
         .unwrap();
     let sh = &staged.hunks[0];
     let b = sh.lines.iter().position(|l| l.text == "B").unwrap() as u32;
-    repo.apply_selection("a.txt", &[gt_core::HunkSelection { header: sh.header.clone(), lines: vec![b] }], false, 3)
-        .unwrap();
+    repo.apply_selection(
+        "a.txt",
+        &[gt_core::HunkSelection {
+            header: sh.header.clone(),
+            lines: vec![b],
+        }],
+        false,
+        3,
+    )
+    .unwrap();
     assert_eq!(f.git(&["show", ":a.txt"]), "1\nA\n2\n3\n");
 }
 
@@ -466,7 +501,10 @@ fn partial_stage_of_untracked_file() {
     f.write("new.txt", "one\ntwo\nthree\n");
     let repo = open(&f);
     let h = repo
-        .diff_with(&gt_core::DiffSpec::Unstaged { path: "new.txt".into() }, &gt_core::DiffOptions::default())
+        .diff_with(
+            &gt_core::DiffSpec::Unstaged { path: "new.txt".into() },
+            &gt_core::DiffOptions::default(),
+        )
         .unwrap()
         .hunks
         .remove(0);
@@ -511,14 +549,19 @@ fn resolve_conflict_per_block() {
     use gt_core::{ConflictSegment, Resolution};
     let (f, repo) = conflicted();
     let file = repo.conflict_file("f.txt").unwrap();
-    let blocks = file.segments.iter().filter(|s| matches!(s, ConflictSegment::Block { .. })).count();
+    let blocks = file
+        .segments
+        .iter()
+        .filter(|s| matches!(s, ConflictSegment::Block { .. }))
+        .count();
     assert_eq!(blocks, 2);
 
     // Wrong number of choices must not touch the file.
     assert!(repo.resolve_conflict("f.txt", &[Resolution::Ours]).is_err());
     assert!(repo.status().unwrap().entries[0].staged == Some(ChangeKind::Conflicted));
 
-    repo.resolve_conflict("f.txt", &[Resolution::Theirs, Resolution::Both]).unwrap();
+    repo.resolve_conflict("f.txt", &[Resolution::Theirs, Resolution::Both])
+        .unwrap();
     assert_eq!(
         std::fs::read_to_string(f.path().join("f.txt")).unwrap(),
         conflict_text("B-other", "F-main\nF-other")
@@ -533,8 +576,16 @@ fn resolve_conflict_per_block() {
 fn resolve_whole_file_side() {
     let (f, repo) = conflicted();
     repo.resolve_conflict_side("f.txt", "theirs").unwrap();
-    assert_eq!(std::fs::read_to_string(f.path().join("f.txt")).unwrap(), conflict_text("B-other", "F-other"));
-    assert!(repo.status().unwrap().entries.iter().all(|e| e.staged != Some(ChangeKind::Conflicted)));
+    assert_eq!(
+        std::fs::read_to_string(f.path().join("f.txt")).unwrap(),
+        conflict_text("B-other", "F-other")
+    );
+    assert!(repo
+        .status()
+        .unwrap()
+        .entries
+        .iter()
+        .all(|e| e.staged != Some(ChangeKind::Conflicted)));
 }
 
 #[test]
@@ -558,7 +609,12 @@ fn modify_delete_conflict_keep_or_delete() {
         assert!(repo.merge("del", "no-ff").is_err());
         repo.resolve_deleted("g.txt", keep).unwrap();
         assert_eq!(f.path().join("g.txt").exists(), keep);
-        assert!(repo.status().unwrap().entries.iter().all(|e| e.staged != Some(ChangeKind::Conflicted)));
+        assert!(repo
+            .status()
+            .unwrap()
+            .entries
+            .iter()
+            .all(|e| e.staged != Some(ChangeKind::Conflicted)));
     }
 }
 
@@ -584,7 +640,11 @@ fn undo_and_redo_commits() {
     assert_eq!(std::fs::read_to_string(f.path().join("a.txt")).unwrap(), "three\n");
     assert_eq!(repo.undo_state().unwrap().redo, None);
     let kinds: Vec<String> = repo.reflog(10).unwrap().into_iter().map(|e| e.kind).collect();
-    assert_eq!(&kinds[..4], ["redo", "redo", "undo", "undo"], "markers survive in the reflog");
+    assert_eq!(
+        &kinds[..4],
+        ["redo", "redo", "undo", "undo"],
+        "markers survive in the reflog"
+    );
 
     // A fresh action invalidates redo.
     repo.undo().unwrap();
@@ -600,7 +660,10 @@ fn undo_keeps_uncommitted_work_and_refuses_when_it_would_clobber_it() {
     let repo = open(&f);
     f.write("untouched.txt", "mine\n");
     repo.undo().unwrap();
-    assert_eq!(std::fs::read_to_string(f.path().join("untouched.txt")).unwrap(), "mine\n");
+    assert_eq!(
+        std::fs::read_to_string(f.path().join("untouched.txt")).unwrap(),
+        "mine\n"
+    );
 
     repo.redo().unwrap();
     f.write("b.txt", "edited\n"); // the undo would have to delete/modify this file
@@ -647,7 +710,9 @@ fn nuke_cleans_everything_but_keeps_a_recoverable_stash() {
     f.write(".gitignore", "ignored.log\n").write("ignored.log", "keep me\n");
     f.git(&["add", ".gitignore"]);
     f.git(&["commit", "-m", "ignore"]);
-    f.write("a.txt", "edited\n").write("new.txt", "untracked\n").write("dir/n2.txt", "x\n");
+    f.write("a.txt", "edited\n")
+        .write("new.txt", "untracked\n")
+        .write("dir/n2.txt", "x\n");
     f.write("staged.txt", "s\n");
     f.git(&["add", "staged.txt"]);
     let repo = open(&f);
@@ -683,7 +748,11 @@ fn nuke_on_a_clean_tree_does_nothing_and_is_refused_mid_merge() {
     assert!(repo.merge("x", "no-ff").is_err());
     let err = repo.nuke_working_tree().unwrap_err();
     assert!(matches!(err, gt_core::AppError::InvalidArgument(_)), "{err:?}");
-    assert_eq!(repo.status().unwrap().operation.as_deref(), Some("merging"), "conflict state untouched");
+    assert_eq!(
+        repo.status().unwrap().operation.as_deref(),
+        Some("merging"),
+        "conflict state untouched"
+    );
 }
 
 #[test]
@@ -702,7 +771,11 @@ fn log_can_be_limited_to_a_path() {
     f.commit_file("a.txt", "2\n", "touch a again");
     let repo = open(&f);
     let subjects = |p: Option<&str>| -> Vec<String> {
-        repo.log_page_filtered(0, 10, None, p, None).unwrap().into_iter().map(|c| c.subject).collect()
+        repo.log_page_filtered(0, 10, None, p, None)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.subject)
+            .collect()
     };
     assert_eq!(subjects(Some("a.txt")), ["touch a again", "touch a"]);
     assert_eq!(subjects(Some("dir")), ["touch b"]);
@@ -713,22 +786,38 @@ fn log_can_be_limited_to_a_path() {
 #[test]
 fn log_can_be_limited_to_a_branch_without_checking_it_out() {
     let f = Fixture::new();
-    f.commit_file("a.txt", "1
-", "on main");
+    f.commit_file(
+        "a.txt", "1
+", "on main",
+    );
     f.git(&["checkout", "-b", "topic"]);
-    f.commit_file("b.txt", "1
-", "on topic");
+    f.commit_file(
+        "b.txt", "1
+", "on topic",
+    );
     f.git(&["checkout", "-"]);
-    f.commit_file("c.txt", "1
-", "main again");
+    f.commit_file(
+        "c.txt",
+        "1
+",
+        "main again",
+    );
     let repo = open(&f);
     let subjects = |r: Option<&str>| -> Vec<String> {
-        repo.log_page_filtered(0, 10, None, None, r).unwrap().into_iter().map(|c| c.subject).collect()
+        repo.log_page_filtered(0, 10, None, None, r)
+            .unwrap()
+            .into_iter()
+            .map(|c| c.subject)
+            .collect()
     };
     assert_eq!(subjects(Some("topic")), ["on topic", "on main"]);
     assert_eq!(subjects(None).len(), 3);
     assert!(repo.log_page_filtered(0, 10, None, None, Some("--all")).is_err());
-    assert_eq!(repo.status().unwrap().branch.head.as_deref(), Some("main"), "still on main");
+    assert_eq!(
+        repo.status().unwrap().branch.head.as_deref(),
+        Some("main"),
+        "still on main"
+    );
 }
 
 #[test]
@@ -744,17 +833,36 @@ fn history_hides_backup_refs_and_stash_commits_but_keeps_branches_and_detached_h
     repo.reset("HEAD~1", "hard").unwrap();
     f.write("a.txt", "wip\n");
     repo.stash_push("wip", false).unwrap();
-    assert!(f.git(&["rev-list", "--count", "--all"]).trim().parse::<u32>().unwrap() > 3, "setup: stray commits exist");
+    assert!(
+        f.git(&["rev-list", "--count", "--all"]).trim().parse::<u32>().unwrap() > 3,
+        "setup: stray commits exist"
+    );
 
-    let subjects: Vec<String> = repo.log_page(0, 50, None).unwrap().into_iter().map(|c| c.subject).collect();
+    let subjects: Vec<String> = repo
+        .log_page(0, 50, None)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.subject)
+        .collect();
     assert_eq!(subjects.len(), 2, "{subjects:?}"); // "first" and the commit on side
     assert!(subjects.contains(&"on side".to_string()) && subjects.contains(&"first".to_string()));
-    assert!(!subjects.contains(&"second".to_string()), "backup-ref commit leaked into history");
-    assert!(!subjects.iter().any(|s| s.contains("WIP") || s.contains("index on")), "stash commits leaked: {subjects:?}");
+    assert!(
+        !subjects.contains(&"second".to_string()),
+        "backup-ref commit leaked into history"
+    );
+    assert!(
+        !subjects.iter().any(|s| s.contains("WIP") || s.contains("index on")),
+        "stash commits leaked: {subjects:?}"
+    );
 
     // A commit made on a detached HEAD is on no branch but must still be shown.
     f.git(&["checkout", "--detach"]);
     f.commit_file("c.txt", "d\n", "detached work");
-    let subjects: Vec<String> = repo.log_page(0, 50, None).unwrap().into_iter().map(|c| c.subject).collect();
+    let subjects: Vec<String> = repo
+        .log_page(0, 50, None)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.subject)
+        .collect();
     assert!(subjects.contains(&"detached work".to_string()), "{subjects:?}");
 }

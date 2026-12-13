@@ -4,7 +4,10 @@
 
 use gt_core::{ConflictSegment, HunkSelection, Resolution};
 use gt_git::patch::{build_patch, parse_raw};
-use gt_git::{bisect, branches, conflicts, diff, history, inspect, locate, remote, stash, status, submodules, tags, undo, worktrees};
+use gt_git::{
+    bisect, branches, conflicts, diff, history, inspect, locate, remote, stash, status, submodules, tags, undo,
+    worktrees,
+};
 use proptest::prelude::*;
 
 /// Free text, text drawn from the tokens the parsers look for, and NUL/CR/tab-heavy text.

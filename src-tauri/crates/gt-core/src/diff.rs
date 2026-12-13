@@ -65,11 +65,22 @@ impl Default for DiffOptions {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
 pub enum DiffSpec {
-    Unstaged { path: String },
-    Staged { path: String },
-    Commit { oid: String, path: String },
+    Unstaged {
+        path: String,
+    },
+    Staged {
+        path: String,
+    },
+    Commit {
+        oid: String,
+        path: String,
+    },
     /// Direct tree-to-tree diff of two refs.
-    Compare { from: String, to: String, path: String },
+    Compare {
+        from: String,
+        to: String,
+        path: String,
+    },
 }
 
 /// Lines chosen within one hunk, addressed the way the UI shows them: the hunk header text plus

@@ -86,7 +86,9 @@ impl Drop for Scratch {
 impl Repo {
     pub(crate) fn ensure_idle(&self) -> AppResult<()> {
         match self.operation() {
-            Some(op) => Err(AppError::InvalidArgument(format!("finish or abort the {op} operation first"))),
+            Some(op) => Err(AppError::InvalidArgument(format!(
+                "finish or abort the {op} operation first"
+            ))),
             None => Ok(()),
         }
     }
@@ -96,7 +98,10 @@ impl Repo {
         check_arg("commit", rev)?;
         let out = self
             .git
-            .read(&self.root, ["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")])
+            .read(
+                &self.root,
+                ["rev-parse", "--verify", "-q", &format!("{rev}^{{commit}}")],
+            )
             .map_err(|_| AppError::InvalidArgument(format!("unknown commit: {rev}")))?;
         Ok(out.stdout_str().trim().to_string())
     }
@@ -125,7 +130,9 @@ impl Repo {
             .read(&self.root, ["merge-base", "--is-ancestor", oid.as_str(), "HEAD"])
             .is_ok();
         if !is_ancestor {
-            return Err(AppError::InvalidArgument("that commit is not part of the current branch".into()));
+            return Err(AppError::InvalidArgument(
+                "that commit is not part of the current branch".into(),
+            ));
         }
         // `oid^@` is every parent of oid, so the root commit simply excludes nothing.
         self.plan_range(&format!("{oid}^@"))
@@ -138,15 +145,24 @@ impl Repo {
         let onto = self.resolve_commit(onto)?;
         let items = self.plan_range(&onto)?;
         if items.is_empty() {
-            return Err(AppError::InvalidArgument("the current branch has no commits that are not already on that branch".into()));
+            return Err(AppError::InvalidArgument(
+                "the current branch has no commits that are not already on that branch".into(),
+            ));
         }
         Ok(items)
     }
 
     fn plan_range(&self, exclude: &str) -> AppResult<Vec<TodoItem>> {
-        let mut args: Vec<String> = ["log", "--reverse", "--topo-order", "--format=%H%x1f%P%x1f%s%x1e", "HEAD", "--not"]
-            .map(String::from)
-            .to_vec();
+        let mut args: Vec<String> = [
+            "log",
+            "--reverse",
+            "--topo-order",
+            "--format=%H%x1f%P%x1f%s%x1e",
+            "HEAD",
+            "--not",
+        ]
+        .map(String::from)
+        .to_vec();
         args.push(exclude.to_string());
         let out = self.git.read(&self.root, args)?;
         let mut items = Vec::new();
@@ -205,7 +221,9 @@ impl Repo {
         }
         if let Some(first) = items.iter().find(|i| i.action != TodoAction::Drop) {
             if matches!(first.action, TodoAction::Squash | TodoAction::Fixup) {
-                return Err(AppError::InvalidArgument("the first commit has nothing to squash into".into()));
+                return Err(AppError::InvalidArgument(
+                    "the first commit has nothing to squash into".into(),
+                ));
             }
         }
         for it in items {
@@ -244,7 +262,11 @@ impl Repo {
         }
         self.drive_rebase(
             args,
-            &[("GIT_SEQUENCE_EDITOR", editor.as_str()), ("GIT_EDITOR", "true"), ("LAZIER_GIT_GIT", exe.as_str())],
+            &[
+                ("GIT_SEQUENCE_EDITOR", editor.as_str()),
+                ("GIT_EDITOR", "true"),
+                ("LAZIER_GIT_GIT", exe.as_str()),
+            ],
         )
     }
 
@@ -316,7 +338,9 @@ impl Repo {
             .read(&self.root, ["merge-base", "--is-ancestor", base.as_str(), "HEAD"])
             .is_ok();
         if !is_ancestor {
-            return Err(AppError::InvalidArgument("the marked base commit is not part of the current branch".into()));
+            return Err(AppError::InvalidArgument(
+                "the marked base commit is not part of the current branch".into(),
+            ));
         }
         self.backup_head();
         self.drive_rebase(
@@ -345,7 +369,9 @@ impl Repo {
             .git
             .read(&self.root, ["symbolic-ref", "--short", "-q", "HEAD"])
             .map(|o| o.stdout_str().trim().to_string())
-            .map_err(|_| AppError::InvalidArgument("HEAD is detached; there is no branch to move commits off".into()))?;
+            .map_err(|_| {
+                AppError::InvalidArgument("HEAD is detached; there is no branch to move commits off".into())
+            })?;
         let parent = self
             .first_parent(&oid)
             .ok_or_else(|| AppError::InvalidArgument("the root commit cannot be moved off its branch".into()))?;
@@ -354,7 +380,9 @@ impl Repo {
             .read(&self.root, ["merge-base", "--is-ancestor", oid.as_str(), "HEAD"])
             .is_ok();
         if !reachable {
-            return Err(AppError::InvalidArgument("that commit is not part of the current branch".into()));
+            return Err(AppError::InvalidArgument(
+                "that commit is not part of the current branch".into(),
+            ));
         }
         self.backup_head();
         self.git.write(&self.root, ["switch", "-c", name])?;
@@ -371,7 +399,9 @@ impl Repo {
             "fixup" => format!("--fixup={oid}"),
             "amend" => {
                 if self.git.version < (2, 32, 0) {
-                    return Err(AppError::InvalidArgument("amend! commits need git 2.32 or newer".into()));
+                    return Err(AppError::InvalidArgument(
+                        "amend! commits need git 2.32 or newer".into(),
+                    ));
                 }
                 format!("--fixup=amend:{oid}")
             }
@@ -389,7 +419,12 @@ impl Repo {
     }
 
     fn autosquash_from(&self, oid: &str) -> AppResult<()> {
-        let mut args = vec!["rebase".to_string(), "-i".into(), "--autosquash".into(), "--autostash".into()];
+        let mut args = vec![
+            "rebase".to_string(),
+            "-i".into(),
+            "--autosquash".into(),
+            "--autostash".into(),
+        ];
         if self.supports_update_refs() {
             args.push("--update-refs".into());
         }
@@ -407,7 +442,9 @@ impl Repo {
         let oid = self.resolve_commit(oid)?;
         let staged = self.git.read(&self.root, ["diff", "--cached", "--quiet"]);
         if staged.is_ok() {
-            return Err(AppError::InvalidArgument("nothing is staged to amend into that commit".into()));
+            return Err(AppError::InvalidArgument(
+                "nothing is staged to amend into that commit".into(),
+            ));
         }
         self.backup_head();
         self.create_fixup(&oid, "fixup")?;

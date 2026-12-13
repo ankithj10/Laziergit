@@ -8,7 +8,9 @@ impl Repo {
     pub fn rebase(&self, onto: &str) -> AppResult<()> {
         check_arg("branch", onto)?;
         if let Some(op) = self.operation() {
-            return Err(AppError::InvalidArgument(format!("finish or abort the {op} operation first")));
+            return Err(AppError::InvalidArgument(format!(
+                "finish or abort the {op} operation first"
+            )));
         }
         self.backup_head();
         if self.supports_update_refs() {

@@ -1,4 +1,4 @@
-﻿//! Stacked branches: several local branches whose tips lie on one line of unpushed commits.
+//! Stacked branches: several local branches whose tips lie on one line of unpushed commits.
 //! History rewrites move them along (`update-ref` todo lines, ADR 7), and the whole stack can be pushed at once.
 
 use crate::runner::OpControl;
@@ -27,7 +27,11 @@ impl Repo {
             .unwrap_or_default();
         let out = self.git.read(
             &self.root,
-            ["for-each-ref", "--format=%(refname:short)%09%(objectname)%09%(worktreepath)", "refs/heads"],
+            [
+                "for-each-ref",
+                "--format=%(refname:short)%09%(objectname)%09%(worktreepath)",
+                "refs/heads",
+            ],
         )?;
         Ok(out
             .stdout_str()
@@ -52,7 +56,15 @@ impl Repo {
             .git
             .read(
                 &self.root,
-                ["rev-list", "--reverse", "--topo-order", &format!("--max-count={STACK_SCAN_LIMIT}"), "HEAD", "--not", "--remotes"],
+                [
+                    "rev-list",
+                    "--reverse",
+                    "--topo-order",
+                    &format!("--max-count={STACK_SCAN_LIMIT}"),
+                    "HEAD",
+                    "--not",
+                    "--remotes",
+                ],
             )?
             .stdout_str();
         let pos: HashMap<&str, usize> = range.split_whitespace().enumerate().map(|(i, o)| (o, i)).collect();
@@ -76,7 +88,10 @@ impl Repo {
             return Ok(Vec::new());
         }
         // One call for every member's upstream and subject instead of one per branch.
-        let mut args = vec!["for-each-ref".to_string(), "--format=%(refname)%09%(upstream:short)%09%(upstream)%09%(contents:subject)".into()];
+        let mut args = vec![
+            "for-each-ref".to_string(),
+            "--format=%(refname)%09%(upstream:short)%09%(upstream)%09%(contents:subject)".into(),
+        ];
         args.extend(members.iter().map(|(name, _)| format!("refs/heads/{name}")));
         let info = self.git.read(&self.root, args)?.stdout_str();
         // fields: refname, upstream short, upstream full, subject
@@ -86,7 +101,10 @@ impl Repo {
             by_ref.insert(f[0], f);
         }
         // Tips of the distinct upstream refs, again in a single call.
-        let mut upstream_refs: Vec<&str> = by_ref.values().filter_map(|f| f.get(2).copied().filter(|s| !s.is_empty())).collect();
+        let mut upstream_refs: Vec<&str> = by_ref
+            .values()
+            .filter_map(|f| f.get(2).copied().filter(|s| !s.is_empty()))
+            .collect();
         upstream_refs.sort_unstable();
         upstream_refs.dedup();
         let mut tips: HashMap<String, String> = HashMap::new();
@@ -123,7 +141,12 @@ impl Repo {
     /// Push every branch of the stack, and the current branch, that has an upstream and differs from it.
     /// With `force` the pushes use `--force-with-lease`, which a rebased stack needs.
     pub fn push_stack(&self, force: bool, ctl: &OpControl) -> AppResult<usize> {
-        let mut names: Vec<String> = self.stack()?.into_iter().filter(|b| b.needs_push).map(|b| b.name).collect();
+        let mut names: Vec<String> = self
+            .stack()?
+            .into_iter()
+            .filter(|b| b.needs_push)
+            .map(|b| b.name)
+            .collect();
         if let Ok(cur) = self.git.read(&self.root, ["symbolic-ref", "--short", "-q", "HEAD"]) {
             names.push(cur.stdout_str().trim().to_string());
         }
@@ -145,9 +168,16 @@ impl Repo {
             }
             let same = self
                 .git
-                .read(&self.root, ["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", f[2])])
+                .read(
+                    &self.root,
+                    ["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", f[2])],
+                )
                 .ok()
-                .zip(self.git.read(&self.root, ["rev-parse", "--verify", &format!("refs/heads/{name}")]).ok())
+                .zip(
+                    self.git
+                        .read(&self.root, ["rev-parse", "--verify", &format!("refs/heads/{name}")])
+                        .ok(),
+                )
                 .is_some_and(|(a, b)| a.stdout_str().trim() == b.stdout_str().trim());
             if same {
                 continue;
@@ -159,7 +189,9 @@ impl Repo {
             }
         }
         if by_remote.is_empty() {
-            return Err(AppError::InvalidArgument("nothing in the stack needs pushing (or no branch has an upstream)".into()));
+            return Err(AppError::InvalidArgument(
+                "nothing in the stack needs pushing (or no branch has an upstream)".into(),
+            ));
         }
         let mut pushed = 0;
         for (remote, specs) in by_remote {

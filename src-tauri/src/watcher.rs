@@ -23,7 +23,12 @@ impl RepoWatcher {
     }
 
     /// Watch `root` and report each debounced batch of changes through `on_change`.
-    pub fn start_with(key: String, root: &Path, ignore: &Path, on_change: impl Fn(RepoChanged) + Send + 'static) -> AppResult<Self> {
+    pub fn start_with(
+        key: String,
+        root: &Path,
+        ignore: &Path,
+        on_change: impl Fn(RepoChanged) + Send + 'static,
+    ) -> AppResult<Self> {
         let ignore = normalize(ignore);
         let revision = Arc::new(AtomicU32::new(0));
         let root_buf: PathBuf = root.to_path_buf();
@@ -90,7 +95,8 @@ fn classify(git_dir: &Path, path: &Path) -> Vec<ChangeScope> {
         }
         return match first {
             "index" => vec![ChangeScope::Status],
-            "HEAD" | "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD" | "rebase-merge" | "rebase-apply" | "BISECT_LOG" => {
+            "HEAD" | "MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REVERT_HEAD" | "rebase-merge" | "rebase-apply"
+            | "BISECT_LOG" => {
                 vec![ChangeScope::Status, ChangeScope::Refs, ChangeScope::Log]
             }
             "refs" | "packed-refs" => {
@@ -107,13 +113,33 @@ fn classify(git_dir: &Path, path: &Path) -> Vec<ChangeScope> {
     // Working-tree change. Skip dependency/build directories that are almost always ignored;
     // full .gitignore awareness is a later refinement. Only components below the repo root count,
     // so a checkout that itself lives under e.g. `build/` is still watched.
-    let below_root = git_dir.parent().and_then(|root| path.strip_prefix(root).ok()).unwrap_or(path);
+    let below_root = git_dir
+        .parent()
+        .and_then(|root| path.strip_prefix(root).ok())
+        .unwrap_or(path);
     let noisy = below_root.components().any(|c| {
         matches!(
             c.as_os_str().to_str(),
             Some(
-                "node_modules" | ".svelte-kit" | "target" | "dist" | "build" | ".next" | "__pycache__" | ".venv" | "venv" | ".cache"
-                    | ".turbo" | ".parcel-cache" | ".gradle" | ".nuxt" | ".angular" | "coverage" | ".idea" | ".vs" | ".pytest_cache"
+                "node_modules"
+                    | ".svelte-kit"
+                    | "target"
+                    | "dist"
+                    | "build"
+                    | ".next"
+                    | "__pycache__"
+                    | ".venv"
+                    | "venv"
+                    | ".cache"
+                    | ".turbo"
+                    | ".parcel-cache"
+                    | ".gradle"
+                    | ".nuxt"
+                    | ".angular"
+                    | "coverage"
+                    | ".idea"
+                    | ".vs"
+                    | ".pytest_cache"
                     | ".mypy_cache"
             )
         )
@@ -145,11 +171,15 @@ mod tests {
         .unwrap();
 
         std::fs::write(dir.join("a.txt"), "x").unwrap();
-        let got = rx.recv_timeout(Duration::from_secs(5)).expect("working-tree change was not reported");
+        let got = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("working-tree change was not reported");
         assert!(got.scopes.contains(&ChangeScope::Status), "{got:?}");
 
         std::fs::write(dir.join(".git").join("index"), "x").unwrap();
-        let got = rx.recv_timeout(Duration::from_secs(5)).expect(".git/index change was not reported");
+        let got = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect(".git/index change was not reported");
         assert!(got.scopes.contains(&ChangeScope::Status), "{got:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }

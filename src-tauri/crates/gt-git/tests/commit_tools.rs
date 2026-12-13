@@ -64,9 +64,16 @@ fn author_and_co_author_on_head_and_older_commits() {
     let older = oid(&f, "HEAD~1");
     f.write("staged.txt", "keep out\n");
     f.git(&["add", "staged.txt"]);
-    repo.set_commit_author(&oid(&f, "HEAD"), Some("Ann Lee <ann@example.org>")).unwrap();
-    assert_eq!(f.git(&["log", "-1", "--format=%an <%ae>"]).trim(), "Ann Lee <ann@example.org>");
-    assert!(f.git(&["show", "--name-only", "--format=", "HEAD"]).trim() == "c.txt", "staged file stays out");
+    repo.set_commit_author(&oid(&f, "HEAD"), Some("Ann Lee <ann@example.org>"))
+        .unwrap();
+    assert_eq!(
+        f.git(&["log", "-1", "--format=%an <%ae>"]).trim(),
+        "Ann Lee <ann@example.org>"
+    );
+    assert!(
+        f.git(&["show", "--name-only", "--format=", "HEAD"]).trim() == "c.txt",
+        "staged file stays out"
+    );
     assert!(f.git(&["diff", "--cached", "--name-only"]).contains("staged.txt"));
     f.git(&["reset", "-q"]);
 
@@ -86,11 +93,16 @@ fn removes_selected_lines_from_an_old_commit() {
     let diff = f.git(&["diff", "HEAD~2", "HEAD~1", "-U3", "--", "b.txt"]);
     let header = diff.lines().find(|l| l.starts_with("@@")).unwrap().to_string();
     // Hunk lines: +b1 +b2 +b3 -> drop only the middle one.
-    repo.remove_from_commit(&target, "b.txt", &[HunkSelection { header, lines: vec![1] }], 3).unwrap();
+    repo.remove_from_commit(&target, "b.txt", &[HunkSelection { header, lines: vec![1] }], 3)
+        .unwrap();
     assert_eq!(std::fs::read_to_string(f.path().join("b.txt")).unwrap(), "b1\nb3\n");
     assert_eq!(f.git(&["log", "--format=%s"]).lines().count(), 4);
     assert_eq!(f.git(&["status", "--porcelain"]).trim(), "");
-    assert_eq!(f.git(&["ls-tree", "--name-only", "HEAD"]).lines().count(), 4, "later commits intact");
+    assert_eq!(
+        f.git(&["ls-tree", "--name-only", "HEAD"]).lines().count(),
+        4,
+        "later commits intact"
+    );
 }
 
 #[test]
@@ -100,7 +112,12 @@ fn removing_a_dependent_change_pauses_on_conflict() {
     let diff = f.git(&["diff", "HEAD~3", "HEAD~2", "-U3", "--", "b.txt"]);
     let header = diff.lines().find(|l| l.starts_with("@@")).unwrap().to_string();
     let err = repo
-        .remove_from_commit(&oid(&f, "HEAD~2"), "b.txt", &[HunkSelection { header, lines: vec![1] }], 3)
+        .remove_from_commit(
+            &oid(&f, "HEAD~2"),
+            "b.txt",
+            &[HunkSelection { header, lines: vec![1] }],
+            3,
+        )
         .unwrap_err();
     assert!(matches!(err, gt_core::AppError::Conflict(_)), "{err:?}");
     repo.operation_action("abort").unwrap();
@@ -118,43 +135,68 @@ fn moves_lines_into_a_new_commit_after_the_original() {
     let (f, repo) = linear();
     let target = oid(&f, "HEAD~1");
     let picks = middle_line_of_b(&f);
-    repo.move_patch(&target, "b.txt", &picks, 3, PatchDest::NewCommit("split b2".into())).unwrap();
+    repo.move_patch(&target, "b.txt", &picks, 3, PatchDest::NewCommit("split b2".into()))
+        .unwrap();
     let subjects = f.git(&["log", "--format=%s"]);
     let subjects: Vec<&str> = subjects.lines().collect();
     assert_eq!(subjects, ["add c", "split b2", "add b", "add a", "base"]);
     // Only the picked line is in the new commit, and the branch content is unchanged.
-    assert_eq!(f.git(&["show", "--format=", "HEAD~1"]).matches("
-+b").count(), 1);
-    assert_eq!(std::fs::read_to_string(f.path().join("b.txt")).unwrap(), "b1
+    assert_eq!(
+        f.git(&["show", "--format=", "HEAD~1"])
+            .matches(
+                "
++b"
+            )
+            .count(),
+        1
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.path().join("b.txt")).unwrap(),
+        "b1
 b2
 b3
-");
-    assert_eq!(f.git(&["show", "HEAD~2:b.txt"]), "b1
+"
+    );
+    assert_eq!(
+        f.git(&["show", "HEAD~2:b.txt"]),
+        "b1
 b3
-");
+"
+    );
     assert_eq!(f.git(&["status", "--porcelain"]).trim(), "");
-    assert!(repo.move_patch(&target, "b.txt", &picks, 3, PatchDest::NewCommit("  ".into())).is_err());
+    assert!(repo
+        .move_patch(&target, "b.txt", &picks, 3, PatchDest::NewCommit("  ".into()))
+        .is_err());
 }
 
 #[test]
 fn moves_lines_into_the_index() {
     let (f, repo) = linear();
     let picks = middle_line_of_b(&f);
-    repo.move_patch(&oid(&f, "HEAD~1"), "b.txt", &picks, 3, PatchDest::Index).unwrap();
-    assert_eq!(f.git(&["show", "HEAD~1:b.txt"]), "b1
+    repo.move_patch(&oid(&f, "HEAD~1"), "b.txt", &picks, 3, PatchDest::Index)
+        .unwrap();
+    assert_eq!(
+        f.git(&["show", "HEAD~1:b.txt"]),
+        "b1
 b3
-");
+"
+    );
     assert_eq!(f.git(&["status", "--porcelain"]).trim(), "M  b.txt");
-    assert_eq!(std::fs::read_to_string(f.path().join("b.txt")).unwrap(), "b1
+    assert_eq!(
+        std::fs::read_to_string(f.path().join("b.txt")).unwrap(),
+        "b1
 b2
 b3
-");
+"
+    );
 }
 
 #[test]
 fn worktrees_list_add_remove() {
     let (f, repo) = linear();
-    let dir = f.path().with_file_name(format!("{}-wt", f.path().file_name().unwrap().to_string_lossy()));
+    let dir = f
+        .path()
+        .with_file_name(format!("{}-wt", f.path().file_name().unwrap().to_string_lossy()));
     let path = dir.display().to_string();
     repo.add_worktree(&path, None, Some("feature")).unwrap();
     let list = repo.worktrees().unwrap();
@@ -224,8 +266,15 @@ fn rebase_onto_carries_the_stack() {
 #[test]
 fn pushes_the_whole_stack_with_force() {
     let (f, repo) = stacked();
-    let remote = f.path().with_file_name(format!("{}-remote.git", f.path().file_name().unwrap().to_string_lossy()));
-    std::process::Command::new("git").args(["init", "-q", "--bare"]).arg(&remote).status().unwrap();
+    let remote = f.path().with_file_name(format!(
+        "{}-remote.git",
+        f.path().file_name().unwrap().to_string_lossy()
+    ));
+    std::process::Command::new("git")
+        .args(["init", "-q", "--bare"])
+        .arg(&remote)
+        .status()
+        .unwrap();
     f.git(&["remote", "add", "origin", &remote.display().to_string()]);
     for b in ["main", "s1", "s2"] {
         f.git(&["push", "-q", "-u", "origin", b]);
@@ -235,7 +284,10 @@ fn pushes_the_whole_stack_with_force() {
     repo.edit_commit(&oid(&f, "s2"), "reword", Some("a, reworded")).unwrap();
     assert!(repo.stack().unwrap().iter().all(|b| b.needs_push));
     let ctl = gt_git::OpControl::new(Default::default(), |_| {});
-    assert!(repo.push_stack(false, &ctl).is_err(), "a plain push cannot rewrite remote history");
+    assert!(
+        repo.push_stack(false, &ctl).is_err(),
+        "a plain push cannot rewrite remote history"
+    );
     assert_eq!(repo.push_stack(true, &ctl).unwrap(), 3);
     for b in ["main", "s1", "s2"] {
         let theirs = f.git(&["--git-dir", &remote.display().to_string(), "rev-parse", b]);

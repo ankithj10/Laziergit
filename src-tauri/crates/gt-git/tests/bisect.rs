@@ -41,7 +41,9 @@ fn bisect_finds_the_first_bad_commit_and_resets() {
         if let Some(c) = s.culprit {
             break c;
         }
-        let broken = std::fs::read_to_string(f.path().join("state.txt")).unwrap().contains("broken");
+        let broken = std::fs::read_to_string(f.path().join("state.txt"))
+            .unwrap()
+            .contains("broken");
         repo.bisect_mark(if broken { "bad" } else { "good" }, None).unwrap();
         guard += 1;
         assert!(guard < 8, "bisect should converge in a few steps");
@@ -62,7 +64,10 @@ fn skip_and_errors() {
     assert!(repo.bisect_mark("good", None).is_err(), "no session yet");
     assert!(repo.bisect_start("--bad", "HEAD").is_err());
     repo.bisect_start("HEAD", "HEAD~9").unwrap();
-    assert!(matches!(repo.bisect_mark("maybe", None).unwrap_err(), AppError::InvalidArgument(_)));
+    assert!(matches!(
+        repo.bisect_mark("maybe", None).unwrap_err(),
+        AppError::InvalidArgument(_)
+    ));
     repo.bisect_mark("skip", None).unwrap();
     assert!(repo.bisect_state().unwrap().marks.iter().any(|m| m.verdict == "skip"));
     assert!(repo.bisect_start("HEAD", "HEAD~1").is_err(), "already bisecting");
@@ -75,6 +80,9 @@ fn history_excludes_bisect_refs() {
     let repo = open(&f);
     repo.bisect_start("HEAD", "HEAD~9").unwrap();
     let log = repo.log_page(0, 50, None).unwrap();
-    assert!(log.iter().all(|c| c.refs.iter().all(|r| !r.contains("bisect"))), "{log:?}");
+    assert!(
+        log.iter().all(|c| c.refs.iter().all(|r| !r.contains("bisect"))),
+        "{log:?}"
+    );
     repo.bisect_reset().unwrap();
 }

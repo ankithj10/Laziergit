@@ -1,8 +1,7 @@
 use crate::repo::{check_arg, Repo};
 use gt_core::{AppResult, TagEntry};
 
-const FORMAT: &str =
-    "--format=%(refname:short)%1f%(*objectname)%1f%(objectname)%1f%(objecttype)%1f%(contents:subject)";
+const FORMAT: &str = "--format=%(refname:short)%1f%(*objectname)%1f%(objectname)%1f%(objecttype)%1f%(contents:subject)";
 
 pub fn parse(raw: &str) -> Vec<TagEntry> {
     raw.lines()

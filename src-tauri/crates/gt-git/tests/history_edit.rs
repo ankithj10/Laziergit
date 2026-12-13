@@ -85,14 +85,18 @@ fn squash_and_fixup_meld_into_the_older_neighbour() {
     repo.edit_commit(&oid(&f, "HEAD"), "squash", None).unwrap();
     assert_eq!(subjects(&f), ["add a", "base"]);
     let body = f.git(&["log", "-1", "--format=%B"]);
-    assert!(body.contains("add a") && body.contains("add b"), "squash combines messages: {body}");
+    assert!(
+        body.contains("add a") && body.contains("add b"),
+        "squash combines messages: {body}"
+    );
     assert!(f.path().join("b.txt").exists());
 }
 
 #[test]
 fn reword_changes_only_the_message() {
     let (f, repo) = linear();
-    repo.edit_commit(&oid(&f, "HEAD~1"), "reword", Some("add b, properly\n\nWith a body.")).unwrap();
+    repo.edit_commit(&oid(&f, "HEAD~1"), "reword", Some("add b, properly\n\nWith a body."))
+        .unwrap();
     assert_eq!(subjects(&f), ["add c", "add b, properly", "add a", "base"]);
     assert!(f.git(&["log", "--format=%B", "-n1", "HEAD~1"]).contains("With a body."));
     assert_eq!(repo.status().unwrap().operation, None);
@@ -103,7 +107,8 @@ fn reword_changes_only_the_message() {
 #[test]
 fn reword_survives_a_message_with_quotes() {
     let (f, repo) = linear();
-    repo.edit_commit(&oid(&f, "HEAD"), "reword", Some("it's \"quoted\" $HOME `x`")).unwrap();
+    repo.edit_commit(&oid(&f, "HEAD"), "reword", Some("it's \"quoted\" $HOME `x`"))
+        .unwrap();
     assert_eq!(subjects(&f)[0], "it's \"quoted\" $HOME `x`");
 }
 
@@ -114,8 +119,14 @@ fn move_up_and_down_reorder_commits() {
     assert_eq!(subjects(&f), ["add b", "add c", "add a", "base"]);
     repo.edit_commit(&oid(&f, "HEAD"), "move_down", None).unwrap();
     assert_eq!(subjects(&f), ["add c", "add b", "add a", "base"]);
-    assert!(repo.edit_commit(&oid(&f, "HEAD"), "move_up", None).is_err(), "HEAD cannot move further up");
-    assert!(repo.edit_commit(&oid(&f, "HEAD~3"), "squash", None).is_err(), "the root has nothing below it");
+    assert!(
+        repo.edit_commit(&oid(&f, "HEAD"), "move_up", None).is_err(),
+        "HEAD cannot move further up"
+    );
+    assert!(
+        repo.edit_commit(&oid(&f, "HEAD~3"), "squash", None).is_err(),
+        "the root has nothing below it"
+    );
 }
 
 #[test]
@@ -150,7 +161,8 @@ fn conflicting_drop_pauses_and_can_be_aborted() {
 fn dirty_worktree_is_autostashed() {
     let (f, repo) = linear();
     f.write("c.txt", "c edited\n");
-    repo.edit_commit(&oid(&f, "HEAD~2"), "reword", Some("add a again")).unwrap();
+    repo.edit_commit(&oid(&f, "HEAD~2"), "reword", Some("add a again"))
+        .unwrap();
     assert_eq!(subjects(&f)[2], "add a again");
     assert_eq!(std::fs::read_to_string(f.path().join("c.txt")).unwrap(), "c edited\n");
 }
@@ -247,7 +259,8 @@ fn history_edits_refuse_while_another_operation_is_paused() {
 #[test]
 fn commit_message_returns_subject_and_body() {
     let (f, repo) = linear();
-    repo.edit_commit(&oid(&f, "HEAD"), "reword", Some("title\n\nbody line")).unwrap();
+    repo.edit_commit(&oid(&f, "HEAD"), "reword", Some("title\n\nbody line"))
+        .unwrap();
     assert_eq!(repo.commit_message("HEAD").unwrap(), "title\n\nbody line");
 }
 
@@ -289,11 +302,24 @@ fn move_commits_to_a_new_branch() {
     let tip = oid(&f, "HEAD");
     repo.move_commits_to_branch(&oid(&f, "HEAD~1"), "topic").unwrap();
     assert_eq!(f.git(&["branch", "--show-current"]).trim(), "topic");
-    assert_eq!(subjects(&f), ["add c", "add b", "add a", "base"], "commits keep their ids on the new branch");
+    assert_eq!(
+        subjects(&f),
+        ["add c", "add b", "add a", "base"],
+        "commits keep their ids on the new branch"
+    );
     assert_eq!(oid(&f, "topic"), tip);
-    assert_eq!(f.git(&["log", "--format=%s", "main"]).lines().collect::<Vec<_>>(), ["add a", "base"]);
-    assert!(repo.move_commits_to_branch(&oid(&f, "HEAD"), "topic").is_err(), "name already taken");
+    assert_eq!(
+        f.git(&["log", "--format=%s", "main"]).lines().collect::<Vec<_>>(),
+        ["add a", "base"]
+    );
+    assert!(
+        repo.move_commits_to_branch(&oid(&f, "HEAD"), "topic").is_err(),
+        "name already taken"
+    );
     assert!(repo.move_commits_to_branch(&oid(&f, "HEAD"), "bad name").is_err());
     f.git(&["switch", "--detach", "HEAD"]);
-    assert!(repo.move_commits_to_branch(&oid(&f, "HEAD"), "x").is_err(), "detached HEAD");
+    assert!(
+        repo.move_commits_to_branch(&oid(&f, "HEAD"), "x").is_err(),
+        "detached HEAD"
+    );
 }

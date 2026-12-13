@@ -35,7 +35,10 @@ impl Repo {
     /// Ignoring a file that is already tracked has no effect until it is removed from the index.
     pub fn add_ignore(&self, paths: &[String], local: bool) -> AppResult<()> {
         let file: PathBuf = if local {
-            let rel = self.git.read(&self.root, ["rev-parse", "--git-path", "info/exclude"])?.stdout_str();
+            let rel = self
+                .git
+                .read(&self.root, ["rev-parse", "--git-path", "info/exclude"])?
+                .stdout_str();
             let p = PathBuf::from(rel.trim());
             if p.is_absolute() {
                 p
@@ -57,7 +60,8 @@ impl Repo {
             return Ok(());
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| AppError::Unknown(format!("cannot create {}: {e}", dir.display())))?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| AppError::Unknown(format!("cannot create {}: {e}", dir.display())))?;
         }
         let mut text = String::new();
         if !existing.is_empty() && !existing.ends_with('\n') {

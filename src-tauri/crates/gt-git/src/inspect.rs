@@ -96,7 +96,14 @@ impl Repo {
         let to = self.resolve_commit(to)?;
         let out = self.git.read(
             &self.root,
-            ["diff", "--name-status", "-z", "--no-renames", from.as_str(), to.as_str()],
+            [
+                "diff",
+                "--name-status",
+                "-z",
+                "--no-renames",
+                from.as_str(),
+                to.as_str(),
+            ],
         )?;
         let s = out.stdout_str();
         let mut it = s.split('\0').filter(|x| !x.is_empty());
@@ -179,8 +186,14 @@ mod tests {
         );
         let l = parse_blame(&raw);
         assert_eq!(l.len(), 3);
-        assert_eq!((l[0].line, l[0].author.as_str(), l[0].content.as_str()), (1, "Ann", "one"));
-        assert_eq!((l[1].author.as_str(), l[1].summary.as_str(), l[1].time), ("Ann", "first", 100));
+        assert_eq!(
+            (l[0].line, l[0].author.as_str(), l[0].content.as_str()),
+            (1, "Ann", "one")
+        );
+        assert_eq!(
+            (l[1].author.as_str(), l[1].summary.as_str(), l[1].time),
+            ("Ann", "first", 100)
+        );
         assert_eq!((l[2].oid.as_str(), l[2].author.as_str()), (b.as_str(), "Bob"));
     }
 }

@@ -7,6 +7,9 @@ use gt_core::{AppError, AppResult, HostingInfo, PrState};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// Turns a hosting CLI's JSON output into pull requests.
+type PrParser = fn(&str) -> Vec<PrState>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     GitHub,
@@ -116,12 +119,21 @@ fn enc(s: &str, keep_slash: bool) -> String {
 }
 
 /// Links for `loc` on `provider`. `branch` is the head branch; `base` the branch a new request targets.
-pub fn links(provider: Provider, loc: &RemoteLoc, remote: &str, branch: Option<&str>, base: Option<&str>) -> HostingInfo {
+pub fn links(
+    provider: Provider,
+    loc: &RemoteLoc,
+    remote: &str,
+    branch: Option<&str>,
+    base: Option<&str>,
+) -> HostingInfo {
     let host = &loc.host;
     // The repository root URL and its provider-specific sub-paths.
     let repo_url = match provider {
         Provider::Azure => azure_repo_url(loc),
-        _ => format!("https://{host}/{}", loc.path.iter().map(|s| enc(s, false)).collect::<Vec<_>>().join("/")),
+        _ => format!(
+            "https://{host}/{}",
+            loc.path.iter().map(|s| enc(s, false)).collect::<Vec<_>>().join("/")
+        ),
     };
     let b = branch.map(|b| enc(b, true));
     let bq = branch.map(|b| enc(b, false));
@@ -130,7 +142,11 @@ pub fn links(provider: Provider, loc: &RemoteLoc, remote: &str, branch: Option<&
             format!("{repo_url}/pulls"),
             b.as_ref().map(|b| format!("{repo_url}/tree/{b}")),
             bq.as_ref().map(|_| match base {
-                Some(base) => format!("{repo_url}/compare/{}...{}?expand=1", enc(base, true), b.as_ref().unwrap()),
+                Some(base) => format!(
+                    "{repo_url}/compare/{}...{}?expand=1",
+                    enc(base, true),
+                    b.as_ref().unwrap()
+                ),
                 None => format!("{repo_url}/compare/{}?expand=1", b.as_ref().unwrap()),
             }),
         ),
@@ -148,7 +164,8 @@ pub fn links(provider: Provider, loc: &RemoteLoc, remote: &str, branch: Option<&
         Provider::Bitbucket => (
             format!("{repo_url}/pull-requests"),
             b.as_ref().map(|b| format!("{repo_url}/branch/{b}")),
-            bq.as_ref().map(|q| format!("{repo_url}/pull-requests/new?source={q}&t=1")),
+            bq.as_ref()
+                .map(|q| format!("{repo_url}/pull-requests/new?source={q}&t=1")),
         ),
         Provider::Azure => (
             format!("{repo_url}/pullrequests"),
@@ -164,7 +181,8 @@ pub fn links(provider: Provider, loc: &RemoteLoc, remote: &str, branch: Option<&
         Provider::Gitea => (
             format!("{repo_url}/pulls"),
             b.as_ref().map(|b| format!("{repo_url}/src/branch/{b}")),
-            b.as_ref().map(|b| format!("{repo_url}/compare/{}...{b}", enc(base.unwrap_or("main"), true))),
+            b.as_ref()
+                .map(|b| format!("{repo_url}/compare/{}...{b}", enc(base.unwrap_or("main"), true))),
         ),
     };
     HostingInfo {
@@ -182,7 +200,12 @@ fn azure_repo_url(loc: &RemoteLoc) -> String {
     let enc_all = |v: &[String]| v.iter().map(|s| enc(s, false)).collect::<Vec<_>>().join("/");
     if loc.host.starts_with("ssh.") && p.first().map(String::as_str) == Some("v3") && p.len() >= 4 {
         // ssh.dev.azure.com:v3/<org>/<project>/<repo>
-        return format!("https://dev.azure.com/{}/{}/_git/{}", enc(&p[1], false), enc(&p[2], false), enc(&p[3], false));
+        return format!(
+            "https://dev.azure.com/{}/{}/_git/{}",
+            enc(&p[1], false),
+            enc(&p[2], false),
+            enc(&p[3], false)
+        );
     }
     if loc.host.ends_with("visualstudio.com") {
         // https://<org>.visualstudio.com[/DefaultCollection]/<project>/_git/<repo>
@@ -217,7 +240,8 @@ pub fn open_url(url: &str) -> AppResult<()> {
     {
         use std::os::windows::process::CommandExt;
         cmd = Command::new("rundll32.exe");
-        cmd.args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000);
+        cmd.args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000);
     }
     #[cfg(target_os = "macos")]
     {
@@ -230,7 +254,9 @@ pub fn open_url(url: &str) -> AppResult<()> {
         cmd.arg(url);
     }
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| AppError::Unknown(format!("could not open a browser: {e}")))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AppError::Unknown(format!("could not open a browser: {e}")))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -298,7 +324,10 @@ impl Repo {
     fn link_remote(&self, branch: Option<&str>) -> AppResult<String> {
         if let Some(b) = branch {
             check_arg("branch", b)?;
-            if let Ok(o) = self.git.read(&self.root, ["config", "--get", &format!("branch.{b}.remote")]) {
+            if let Ok(o) = self
+                .git
+                .read(&self.root, ["config", "--get", &format!("branch.{b}.remote")])
+            {
                 let r = o.stdout_str().trim().to_string();
                 if !r.is_empty() && r != "." {
                     return Ok(r);
@@ -312,7 +341,9 @@ impl Repo {
         if all.contains(&"origin") {
             Ok("origin".into())
         } else {
-            all.first().map(|s| s.to_string()).ok_or_else(|| AppError::InvalidArgument("this repository has no remotes".into()))
+            all.first()
+                .map(|s| s.to_string())
+                .ok_or_else(|| AppError::InvalidArgument("this repository has no remotes".into()))
         }
     }
 
@@ -320,7 +351,10 @@ impl Repo {
     fn remote_default_branch(&self, remote: &str) -> Option<String> {
         let out = self
             .git
-            .read(&self.root, ["symbolic-ref", "--short", &format!("refs/remotes/{remote}/HEAD")])
+            .read(
+                &self.root,
+                ["symbolic-ref", "--short", &format!("refs/remotes/{remote}/HEAD")],
+            )
             .ok()?;
         let s = out.stdout_str();
         s.trim().strip_prefix(&format!("{remote}/")).map(str::to_string)
@@ -333,7 +367,8 @@ impl Repo {
         let remote = self.link_remote(branch)?;
         check_arg("remote", &remote)?;
         let url = self.git.read(&self.root, ["remote", "get-url", &remote])?.stdout_str();
-        let loc = parse_remote(&url).ok_or_else(|| AppError::InvalidArgument(format!("remote {remote} is not a recognizable hosted URL")))?;
+        let loc = parse_remote(&url)
+            .ok_or_else(|| AppError::InvalidArgument(format!("remote {remote} is not a recognizable hosted URL")))?;
         let configured = self
             .git
             .read(&self.root, ["config", "--get", "lazier-git.provider"])
@@ -355,17 +390,44 @@ impl Repo {
     pub fn pr_state(&self, branch: &str) -> AppResult<Option<Vec<PrState>>> {
         check_arg("branch", branch)?;
         // Unrecognised remotes keep the original behaviour: let `gh` try.
-        let provider = self.hosting_info(None).ok().and_then(|i| Provider::from_id(&i.provider)).unwrap_or(Provider::GitHub);
-        let (program, args, parse): (&str, Vec<&str>, fn(&str) -> Vec<PrState>) = match provider {
+        let provider = self
+            .hosting_info(None)
+            .ok()
+            .and_then(|i| Provider::from_id(&i.provider))
+            .unwrap_or(Provider::GitHub);
+        let (program, args, parse): (&str, Vec<&str>, PrParser) = match provider {
             Provider::GitHub => (
                 "gh",
-                vec!["pr", "list", "--head", branch, "--state", "all", "--limit", "5", "--json", "number,title,state,url,isDraft"],
+                vec![
+                    "pr",
+                    "list",
+                    "--head",
+                    branch,
+                    "--state",
+                    "all",
+                    "--limit",
+                    "5",
+                    "--json",
+                    "number,title,state,url,isDraft",
+                ],
                 parse_gh_prs,
             ),
             Provider::Azure => (
                 if cfg!(windows) { "az.cmd" } else { "az" },
                 vec![
-                    "repos", "pr", "list", "--source-branch", branch, "--status", "all", "--top", "5", "--detect", "true", "--output", "json",
+                    "repos",
+                    "pr",
+                    "list",
+                    "--source-branch",
+                    branch,
+                    "--status",
+                    "all",
+                    "--top",
+                    "5",
+                    "--detect",
+                    "true",
+                    "--output",
+                    "json",
                 ],
                 parse_az_prs,
             ),
@@ -406,7 +468,9 @@ impl Repo {
             }
         }
         let out = child.wait_with_output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
 }
 
@@ -429,7 +493,11 @@ mod tests {
             "ssh://git@github.com:22/o/r.git",
         ] {
             let l = parse_remote(u).unwrap_or_else(|| panic!("{u}"));
-            assert_eq!((l.host.as_str(), l.path.join("/").as_str()), ("github.com", "o/r"), "{u}");
+            assert_eq!(
+                (l.host.as_str(), l.path.join("/").as_str()),
+                ("github.com", "o/r"),
+                "{u}"
+            );
         }
         assert!(parse_remote("C:/work/repo").is_none());
         assert!(parse_remote("/srv/git/repo.git").is_none());
@@ -441,14 +509,21 @@ mod tests {
     fn github_links() {
         let i = info("git@github.com:o/r.git", Some("feat/x y"), Some("main"));
         assert_eq!(i.repo_url, "https://github.com/o/r");
-        assert_eq!(i.pr_create_url.unwrap(), "https://github.com/o/r/compare/main...feat/x%20y?expand=1");
+        assert_eq!(
+            i.pr_create_url.unwrap(),
+            "https://github.com/o/r/compare/main...feat/x%20y?expand=1"
+        );
         assert_eq!(i.branch_url.unwrap(), "https://github.com/o/r/tree/feat/x%20y");
         assert_eq!(i.prs_url, "https://github.com/o/r/pulls");
     }
 
     #[test]
     fn gitlab_keeps_subgroups_and_encodes_the_query() {
-        let i = info("https://gitlab.example.com/g/sub/r.git", Some("fix/a#1"), Some("develop"));
+        let i = info(
+            "https://gitlab.example.com/g/sub/r.git",
+            Some("fix/a#1"),
+            Some("develop"),
+        );
         assert_eq!(i.repo_url, "https://gitlab.example.com/g/sub/r");
         assert_eq!(
             i.pr_create_url.unwrap(),
@@ -459,10 +534,16 @@ mod tests {
     #[test]
     fn bitbucket_and_gitea_links() {
         let b = info("https://bitbucket.org/team/r.git", Some("f"), None);
-        assert_eq!(b.pr_create_url.unwrap(), "https://bitbucket.org/team/r/pull-requests/new?source=f&t=1");
+        assert_eq!(
+            b.pr_create_url.unwrap(),
+            "https://bitbucket.org/team/r/pull-requests/new?source=f&t=1"
+        );
         let g = info("https://codeberg.org/u/r", Some("f"), Some("trunk"));
         assert_eq!(g.provider, "gitea");
-        assert_eq!(g.pr_create_url.as_deref().unwrap(), "https://codeberg.org/u/r/compare/trunk...f");
+        assert_eq!(
+            g.pr_create_url.as_deref().unwrap(),
+            "https://codeberg.org/u/r/compare/trunk...f"
+        );
         assert_eq!(commit_url(&g, "abc"), "https://codeberg.org/u/r/commit/abc");
     }
 
@@ -472,7 +553,10 @@ mod tests {
         let b = info("https://org@dev.azure.com/org/proj/_git/repo", Some("f"), None);
         assert_eq!(a.repo_url, "https://dev.azure.com/org/proj/_git/repo");
         assert_eq!(b.repo_url, a.repo_url);
-        assert_eq!(a.pr_create_url.unwrap(), "https://dev.azure.com/org/proj/_git/repo/pullrequestcreate?sourceRef=f");
+        assert_eq!(
+            a.pr_create_url.unwrap(),
+            "https://dev.azure.com/org/proj/_git/repo/pullrequestcreate?sourceRef=f"
+        );
     }
 
     #[test]
@@ -484,7 +568,13 @@ mod tests {
     #[test]
     fn only_plain_web_urls_are_openable() {
         assert!(is_safe_web_url("https://github.com/o/r/pull/1"));
-        for bad in ["file:///c:/windows/system32/calc.exe", "javascript:alert(1)", "https://a b", "ms-msdt:/id", "https://x\n"] {
+        for bad in [
+            "file:///c:/windows/system32/calc.exe",
+            "javascript:alert(1)",
+            "https://a b",
+            "ms-msdt:/id",
+            "https://x\n",
+        ] {
             assert!(!is_safe_web_url(bad), "{bad}");
         }
         assert!(open_url("calc.exe").is_err());
@@ -511,7 +601,10 @@ mod tests {
                 {"pullRequestId":14,"title":"x","status":"weird","repository":{"webUrl":"https://h/r"}}]"#,
         );
         assert_eq!(v.len(), 2);
-        assert_eq!((v[0].state.as_str(), v[0].url.as_str()), ("MERGED", "https://dev.azure.com/o/p/_git/r/pullrequest/12"));
+        assert_eq!(
+            (v[0].state.as_str(), v[0].url.as_str()),
+            ("MERGED", "https://dev.azure.com/o/p/_git/r/pullrequest/12")
+        );
         assert!(v[1].draft && v[1].state == "OPEN" && v[1].url.ends_with("/_git/r/pullrequest/13"));
         assert!(parse_az_prs("not json").is_empty());
     }

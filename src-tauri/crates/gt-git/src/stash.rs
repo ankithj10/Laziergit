@@ -65,23 +65,33 @@ impl Repo {
     /// first and only then is the old entry dropped: a failure in between leaves a duplicate, never a loss.
     pub fn stash_rename(&self, index: u32, message: &str) -> AppResult<()> {
         check_arg("stash message", message.trim())?;
-        let sha = self.git.read(&self.root, ["rev-parse", "--verify", name(index).as_str()])?.stdout_str();
+        let sha = self
+            .git
+            .read(&self.root, ["rev-parse", "--verify", name(index).as_str()])?
+            .stdout_str();
         let sha = sha.trim();
-        self.git.write(&self.root, ["stash", "store", "-m", message.trim(), sha])?;
+        self.git
+            .write(&self.root, ["stash", "store", "-m", message.trim(), sha])?;
         // The stored copy is now stash@{0}; the original moved down one place.
         self.stash_drop(index + 1)
     }
 
     pub fn stash_apply(&self, index: u32) -> AppResult<()> {
-        self.git.write(&self.root, ["stash".to_string(), "apply".into(), name(index)]).map(|_| ())
+        self.git
+            .write(&self.root, ["stash".to_string(), "apply".into(), name(index)])
+            .map(|_| ())
     }
 
     pub fn stash_pop(&self, index: u32) -> AppResult<()> {
-        self.git.write(&self.root, ["stash".to_string(), "pop".into(), name(index)]).map(|_| ())
+        self.git
+            .write(&self.root, ["stash".to_string(), "pop".into(), name(index)])
+            .map(|_| ())
     }
 
     pub fn stash_drop(&self, index: u32) -> AppResult<()> {
-        self.git.write(&self.root, ["stash".to_string(), "drop".into(), name(index)]).map(|_| ())
+        self.git
+            .write(&self.root, ["stash".to_string(), "drop".into(), name(index)])
+            .map(|_| ())
     }
 
     /// Reset the working tree and index to HEAD and remove untracked files (ignored files stay).
@@ -116,7 +126,10 @@ impl Repo {
     pub fn stash_branch(&self, index: u32, branch: &str) -> AppResult<()> {
         check_arg("branch", branch)?;
         self.git
-            .write(&self.root, ["stash".to_string(), "branch".into(), branch.to_string(), name(index)])
+            .write(
+                &self.root,
+                ["stash".to_string(), "branch".into(), branch.to_string(), name(index)],
+            )
             .map(|_| ())
     }
 }

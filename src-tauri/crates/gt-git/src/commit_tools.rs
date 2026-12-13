@@ -44,7 +44,9 @@ fn check_identity(who: &str) -> AppResult<()> {
     if ok && !who.starts_with('-') {
         Ok(())
     } else {
-        Err(AppError::InvalidArgument(format!("expected \"Name <email>\", got {who:?}")))
+        Err(AppError::InvalidArgument(format!(
+            "expected \"Name <email>\", got {who:?}"
+        )))
     }
 }
 
@@ -77,7 +79,9 @@ impl Repo {
         let diff = self.git.read(&self.root, args)?.stdout_str();
         let hunks = zero_context_hunks(&diff);
         if hunks.is_empty() {
-            return Err(AppError::InvalidArgument("there are no changes to find a base commit for".into()));
+            return Err(AppError::InvalidArgument(
+                "there are no changes to find a base commit for".into(),
+            ));
         }
         let candidates: BTreeSet<String> = self
             .git
@@ -87,19 +91,33 @@ impl Repo {
             .map(String::from)
             .collect();
         if candidates.is_empty() {
-            return Err(AppError::InvalidArgument("every commit is already on a remote; nothing to fix up".into()));
+            return Err(AppError::InvalidArgument(
+                "every commit is already on a remote; nothing to fix up".into(),
+            ));
         }
         let mut found = BTreeSet::new();
         let mut outside = false;
         for (path, start, len) in hunks {
             // A pure addition has no old lines: look at the lines on either side of the insertion.
-            let lines: Vec<u32> = if len == 0 { vec![start, start + 1] } else { (start..start + len).collect() };
+            let lines: Vec<u32> = if len == 0 {
+                vec![start, start + 1]
+            } else {
+                (start..start + len).collect()
+            };
             for n in lines.into_iter().filter(|n| *n >= 1) {
                 let range = format!("{n},{n}");
-                let Ok(out) = self
-                    .git
-                    .read(&self.root, ["blame", "--porcelain", "-L", range.as_str(), "HEAD", "--", path.as_str()])
-                else {
+                let Ok(out) = self.git.read(
+                    &self.root,
+                    [
+                        "blame",
+                        "--porcelain",
+                        "-L",
+                        range.as_str(),
+                        "HEAD",
+                        "--",
+                        path.as_str(),
+                    ],
+                ) else {
                     continue;
                 };
                 for b in crate::inspect::parse_blame(&out.stdout_str()) {
@@ -116,11 +134,17 @@ impl Repo {
             0 if outside => Err(AppError::InvalidArgument(
                 "the changed lines come from commits that are already on a remote".into(),
             )),
-            0 => Err(AppError::InvalidArgument("could not tell which commit these changes belong to".into())),
+            0 => Err(AppError::InvalidArgument(
+                "could not tell which commit these changes belong to".into(),
+            )),
             _ => {
                 let subjects: Vec<String> = found
                     .iter()
-                    .filter_map(|o| self.git.read(&self.root, ["log", "-1", "--format=%h %s", o.as_str()]).ok())
+                    .filter_map(|o| {
+                        self.git
+                            .read(&self.root, ["log", "-1", "--format=%h %s", o.as_str()])
+                            .ok()
+                    })
                     .map(|o| o.stdout_str().trim().to_string())
                     .collect();
                 Err(AppError::InvalidArgument(format!(
@@ -235,8 +259,10 @@ impl Repo {
         self.edit_commit(&oid, "edit", None)?;
         let paused = apply(true)
             .and_then(|_| {
-                self.git
-                    .write(&self.root, ["commit", "--amend", "--allow-empty", "--no-verify", "--no-edit", "-q"])
+                self.git.write(
+                    &self.root,
+                    ["commit", "--amend", "--allow-empty", "--no-verify", "--no-edit", "-q"],
+                )
             })
             .and_then(|_| match &dest {
                 // Re-applying on the commit's own tree cannot conflict.
@@ -281,7 +307,10 @@ mod tests {
     #[test]
     fn reads_zero_context_hunks() {
         let d = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -2 +2 @@\n-x\n+y\n@@ -5,0 +6,2 @@\n+p\n+q\ndiff --git a/n b/n\nnew file mode 100644\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+z\n";
-        assert_eq!(zero_context_hunks(d), vec![("a.txt".into(), 2, 1), ("a.txt".into(), 5, 0)]);
+        assert_eq!(
+            zero_context_hunks(d),
+            vec![("a.txt".into(), 2, 1), ("a.txt".into(), 5, 0)]
+        );
     }
 
     #[test]
@@ -296,7 +325,10 @@ mod tests {
     fn trailer_joins_or_starts_a_block() {
         let t = "Co-authored-by: A <a@b>";
         assert_eq!(with_trailer("subject", t), format!("subject\n\n{t}\n"));
-        assert_eq!(with_trailer("subject\n\nbody text", t), format!("subject\n\nbody text\n\n{t}\n"));
+        assert_eq!(
+            with_trailer("subject\n\nbody text", t),
+            format!("subject\n\nbody text\n\n{t}\n")
+        );
         assert_eq!(
             with_trailer("subject\n\nSigned-off-by: S <s@b>", t),
             format!("subject\n\nSigned-off-by: S <s@b>\n{t}\n")

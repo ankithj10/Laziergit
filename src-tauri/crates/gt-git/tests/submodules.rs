@@ -23,7 +23,13 @@ fn with_submodule() -> (Fixture, Fixture, Repo) {
     let sup = Fixture::new();
     sup.commit_file("main.txt", "m\n", "main");
     sup.git(&["config", "protocol.file.allow", "always"]);
-    sup.git(&["submodule", "add", "-q", &lib.path().display().to_string(), "vendor/lib"]);
+    sup.git(&[
+        "submodule",
+        "add",
+        "-q",
+        &lib.path().display().to_string(),
+        "vendor/lib",
+    ]);
     sup.git(&["commit", "-qm", "add lib"]);
     let repo = open(&sup);
     (lib, sup, repo)
@@ -34,7 +40,10 @@ fn list_reports_state_and_dirty() {
     let (lib, sup, repo) = with_submodule();
     let list = repo.submodules().unwrap();
     assert_eq!(list.len(), 1);
-    assert_eq!((list[0].path.as_str(), list[0].state.as_str(), list[0].dirty), ("vendor/lib", "clean", false));
+    assert_eq!(
+        (list[0].path.as_str(), list[0].state.as_str(), list[0].dirty),
+        ("vendor/lib", "clean", false)
+    );
     assert_eq!(list[0].oid, oid(&lib, "HEAD"));
     // Uncommitted work inside it.
     sup.write("vendor/lib/lib.txt", "edited\n");
@@ -43,7 +52,17 @@ fn list_reports_state_and_dirty() {
     // A new commit inside it that the superproject does not record yet.
     sup.write("vendor/lib/n.txt", "n\n");
     sup.git(&["-C", "vendor/lib", "add", "n.txt"]);
-    sup.git(&["-C", "vendor/lib", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "inner"]);
+    sup.git(&[
+        "-C",
+        "vendor/lib",
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@e",
+        "commit",
+        "-qm",
+        "inner",
+    ]);
     assert_eq!(repo.submodules().unwrap()[0].state, "moved");
 }
 
@@ -69,9 +88,12 @@ fn add_and_remove() {
     let (_lib, sup, repo) = with_submodule();
     let other = Fixture::new();
     other.commit_file("o.txt", "o\n", "other");
-    repo.add_submodule(&other.path().display().to_string(), "vendor/other", None).unwrap();
+    repo.add_submodule(&other.path().display().to_string(), "vendor/other", None)
+        .unwrap();
     assert_eq!(repo.submodules().unwrap().len(), 2);
-    assert!(repo.add_submodule("ext::sh -c touch /tmp/x", "vendor/bad", None).is_err());
+    assert!(repo
+        .add_submodule("ext::sh -c touch /tmp/x", "vendor/bad", None)
+        .is_err());
     repo.remove_submodule("vendor/other").unwrap();
     assert_eq!(repo.submodules().unwrap().len(), 1);
     assert!(!sup.path().join("vendor/other").exists());

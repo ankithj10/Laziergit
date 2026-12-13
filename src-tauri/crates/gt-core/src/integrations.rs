@@ -54,7 +54,12 @@ pub enum CommandContext {
 #[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
 pub enum CommandPrompt {
     /// Free text.
-    Input { name: String, title: String, #[serde(default)] initial: String },
+    Input {
+        name: String,
+        title: String,
+        #[serde(default)]
+        initial: String,
+    },
     /// A yes/no gate; the value is `yes` or the run is aborted.
     Confirm { name: String, title: String },
     /// One of a set of options: fixed (`options`), or the lines a command prints (`from_command`, an
@@ -86,7 +91,9 @@ pub enum CommandOutput {
 impl CommandPrompt {
     pub fn name(&self) -> &str {
         match self {
-            CommandPrompt::Input { name, .. } | CommandPrompt::Confirm { name, .. } | CommandPrompt::Menu { name, .. } => name,
+            CommandPrompt::Input { name, .. }
+            | CommandPrompt::Confirm { name, .. }
+            | CommandPrompt::Menu { name, .. } => name,
         }
     }
 }

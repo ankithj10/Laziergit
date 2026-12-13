@@ -39,6 +39,8 @@ jobs:
       - run: pnpm build
       - name: Rust format, lint, test (includes the performance budgets)
         working-directory: src-tauri
+        # bash stops at the first failure; PowerShell would only report the last command.
+        shell: bash
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings

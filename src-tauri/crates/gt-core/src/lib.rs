@@ -13,12 +13,12 @@ pub use conflict::{ConflictFile, ConflictSegment, Resolution};
 pub use diff::{DiffLine, DiffOptions, DiffSpec, FileDiff, Hunk, HunkSelection, LineKind};
 pub use error::{AppError, AppResult};
 pub use integrations::{
-    CommandContext, CommandOutput, CommandPrompt, CommandResult, CommandSet, CustomCommand, EditorPreset, HostingInfo,
-    BlobDiff, PrState, Selection,
+    BlobDiff, CommandContext, CommandOutput, CommandPrompt, CommandResult, CommandSet, CustomCommand, EditorPreset,
+    HostingInfo, PrState, Selection,
 };
 pub use refs::{
-    BisectMark, BisectState, BlameLine, BranchEntry, CommitEntry, Comparison, CommitFile, ReflogEntry, RemoteEntry, RemoteTag, StashEntry, TagEntry, TodoAction, TodoItem,
-    StackBranch, Submodule, UndoState, Worktree,
+    BisectMark, BisectState, BlameLine, BranchEntry, CommitEntry, CommitFile, Comparison, ReflogEntry, RemoteEntry,
+    RemoteTag, StackBranch, StashEntry, Submodule, TagEntry, TodoAction, TodoItem, UndoState, Worktree,
 };
 pub use status::{
     AuthPrompt, BranchInfo, ChangeKind, ChangeScope, CommandRecord, OpProgress, RepoChanged, RepoStatus, StatusEntry,

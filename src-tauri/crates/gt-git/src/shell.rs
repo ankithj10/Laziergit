@@ -26,7 +26,11 @@ pub fn find_bash(git_exe: &Path) -> PathBuf {
         }
         return PathBuf::from("bash.exe");
     }
-    PathBuf::from(if Path::new("/bin/bash").is_file() { "/bin/bash" } else { "/bin/sh" })
+    PathBuf::from(if Path::new("/bin/bash").is_file() {
+        "/bin/bash"
+    } else {
+        "/bin/sh"
+    })
 }
 
 fn read_capped(mut r: impl Read) -> Vec<u8> {
@@ -85,7 +89,10 @@ impl Git {
             let stop = if ctl.is_cancelled() {
                 Some(("cancelled", AppError::Cancelled))
             } else if started.elapsed() >= timeout {
-                Some(("timed out", AppError::Unknown(format!("command timed out after {}s", timeout.as_secs()))))
+                Some((
+                    "timed out",
+                    AppError::Unknown(format!("command timed out after {}s", timeout.as_secs())),
+                ))
             } else {
                 None
             };
@@ -127,7 +134,12 @@ mod tests {
         let Some(git) = git() else { return };
         let dir = std::env::temp_dir();
         let out = git
-            .run_shell(&dir, "echo hello | tr a-z A-Z && exit 3", Duration::from_secs(20), &OpControl::default())
+            .run_shell(
+                &dir,
+                "echo hello | tr a-z A-Z && exit 3",
+                Duration::from_secs(20),
+                &OpControl::default(),
+            )
             .unwrap();
         assert_eq!(out.stdout_str().trim(), "HELLO");
         assert_eq!(out.code, 3);
@@ -139,10 +151,14 @@ mod tests {
         let Some(git) = git() else { return };
         let dir = std::env::temp_dir();
         let t = Instant::now();
-        assert!(git.run_shell(&dir, "sleep 30", Duration::from_millis(300), &OpControl::default()).is_err());
+        assert!(git
+            .run_shell(&dir, "sleep 30", Duration::from_millis(300), &OpControl::default())
+            .is_err());
         assert!(t.elapsed() < Duration::from_secs(10));
         // `cat` sees closed stdin and returns at once.
-        let out = git.run_shell(&dir, "cat", Duration::from_secs(20), &OpControl::default()).unwrap();
+        let out = git
+            .run_shell(&dir, "cat", Duration::from_secs(20), &OpControl::default())
+            .unwrap();
         assert_eq!(out.code, 0);
     }
 }
