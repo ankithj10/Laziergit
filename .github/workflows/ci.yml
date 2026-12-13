@@ -49,6 +49,8 @@ jobs:
         shell: bash
         run: git diff --exit-code -- src/lib/ipc/bindings src-tauri/src/lib/ipc/bindings
       - name: Dependency audit
+        # Both systems share the lockfiles, so one audit is enough.
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           pnpm audit --prod

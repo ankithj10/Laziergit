@@ -252,6 +252,12 @@ fn no_verify_skips_failing_hook() {
     f.commit_file("a.txt", "1", "init");
     let hook = f.path().join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\necho blocked >&2\nexit 1\n").unwrap();
+    // git skips a hook that is not executable; Windows has no such bit.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     f.write("a.txt", "2");
     f.git(&["add", "a.txt"]);
     let repo = open(&f);
