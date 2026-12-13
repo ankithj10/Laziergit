@@ -19,13 +19,15 @@ The speed and keyboard flow of [lazygit](https://github.com/jesseduffield/lazygi
 
 </div>
 
-## Why LazierGit?
+## Overview
 
-- **Everything on one screen.** Branches, working tree, commit graph and diff sit side by side. Move and resize the panels to suit you.
-- **Keyboard first.** `Ctrl+K` opens a command palette, and each panel has lazygit-style single-key shortcuts that you can remap.
-- **Hard to shoot yourself in the foot.** Risky actions ask first, history rewrites leave a backup ref, and you can undo and redo from the reflog.
-- **Nothing hidden.** It drives your own `git`, and the command log shows what it ran and how long it took.
-- **Portable.** A single `.exe` with no installer. Settings live in a `data` folder next to it.
+LazierGit is a desktop Git client for Windows, modeled on the terminal app [lazygit](https://github.com/jesseduffield/lazygit). It covers everyday work such as staging, committing, branching and syncing, as well as history tasks such as interactive rebase, conflict resolution, blame and bisect.
+
+The main window shows branches, the working tree, the commit graph and the diff side by side, and the panels can be moved and resized. It can be used with the mouse or the keyboard: each panel has single-key shortcuts that can be remapped, and `Ctrl+K` opens a command palette.
+
+Git operations run through the `git` installed on your machine, and a command log shows what was run and how long it took. Risky actions ask for confirmation, history rewrites leave a backup ref, and undo and redo work from the reflog.
+
+The app is a single portable `.exe` with no installer. It is built with [Tauri](https://tauri.app/), with a Rust back end and a Svelte front end.
 
 ## Screenshots
 
