@@ -1,14 +1,13 @@
 // Theme resolution lives outside the store so main.ts can apply it before the first paint.
-export type Theme = 'system' | 'dark' | 'light';
-
-export const THEMES: Theme[] = ['system', 'dark', 'light'];
+export const THEMES = ['system', 'dark', 'light', 'carbon', 'mulberry', 'slate-sky', 'sage-plum'] as const;
+export type Theme = (typeof THEMES)[number];
 
 export function isTheme(v: unknown): v is Theme {
-  return v === 'system' || v === 'dark' || v === 'light';
+  return (THEMES as readonly unknown[]).includes(v);
 }
 
 /** The concrete theme for a setting, given whether the OS prefers light. */
-export function resolveTheme(theme: Theme, osPrefersLight: boolean): 'dark' | 'light' {
+export function resolveTheme(theme: Theme, osPrefersLight: boolean): Exclude<Theme, 'system'> {
   return theme === 'system' ? (osPrefersLight ? 'light' : 'dark') : theme;
 }
 

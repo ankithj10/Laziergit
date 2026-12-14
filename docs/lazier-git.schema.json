@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "theme": { "enum": ["system", "dark", "light"] },
+    "theme": { "enum": ["system", "dark", "light", "carbon", "mulberry", "slate-sky", "sage-plum"] },
     "diffContext": { "enum": [0, 3, 10, 25] },
     "diffIgnoreWhitespace": { "type": "boolean" },
     "showCommandLog": { "type": "boolean" },

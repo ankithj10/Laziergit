@@ -7,6 +7,8 @@
   --ink: #ececee; --dim: #a3a4ac; --faint: #75767f;
   --amber: #f5a524; --green: #3ecf8e; --red: #f0545c; --cyan: #4fb8e8; --violet: #a78bfa; --pink: #f17cb0;
   --on-amber: #1c1100; --on-green: #03140d; --sign-bg: #0e0f11;
+  /* Text on filled red and on author/branch avatars, and the knob of a switch that is on. */
+  --on-red: #fff; --on-lane: #0b0b0b; --knob-on: #fff;
   --add: rgba(62, 207, 142, 0.10); --del: rgba(240, 84, 92, 0.10);
   --amber-soft: color-mix(in srgb, var(--amber) 13%, transparent); --amber-line: color-mix(in srgb, var(--amber) 45%, transparent);
   --hover: rgba(255, 255, 255, 0.045); --sel: color-mix(in srgb, var(--amber) 9%, transparent);
@@ -33,6 +35,50 @@
   --hover: rgba(0, 0, 0, 0.04); --sel: color-mix(in srgb, var(--amber) 8%, transparent);
   --scrim: rgba(28, 29, 33, 0.3);
   --shadow: 0 18px 50px -14px rgba(20, 20, 30, 0.28), 0 0 0 1px rgba(20, 20, 30, 0.08);
+}
+
+/* Curated themes. Dark ones inherit the dark defaults above and only replace the colours. */
+/* Carbon: true black with a white accent, so only status colours carry hue. */
+:root[data-theme='carbon'] {
+  --bg: #000000; --bg2: #070707; --panel: #0c0c0d; --panel2: #171719; --raise: #1f1f22;
+  --line: #1c1c1f; --line2: #29292d; --line3: #404046;
+  --ink: #ededee; --dim: #a6a6ab; --faint: #7e7e85;
+  --amber: #f2f2f3; --green: #4ccf8a; --red: #f4606a; --cyan: #5cb8e6; --violet: #a995f5; --pink: #e985b4;
+  --on-amber: #0a0a0a; --on-red: #1a0305; --sign-bg: #000000;
+  --add: rgba(76, 207, 138, 0.10); --del: rgba(244, 96, 106, 0.10);
+  --knob-on: var(--on-amber);
+}
+/* Mulberry: smoked plum with apricot. */
+:root[data-theme='mulberry'] {
+  --bg: #130f15; --bg2: #19141c; --panel: #1f1923; --panel2: #28202d; --raise: #2f2635;
+  --line: #2b2330; --line2: #382e3e; --line3: #4f4157;
+  --ink: #f0e9f1; --dim: #b6a8ba; --faint: #8d8093;
+  --amber: #f5ac85; --green: #6ccf9c; --red: #f2566f; --cyan: #78c4e6; --violet: #b99cf5; --pink: #e88fd0;
+  --on-amber: #2a0e04; --on-red: #1c0308; --sign-bg: #130f15;
+  --add: rgba(108, 207, 156, 0.10); --del: rgba(242, 86, 111, 0.10);
+}
+/* Slate Sky: a dimmed blue-grey mid-tone with a soft sky accent. */
+:root[data-theme='slate-sky'] {
+  --bg: #1d2129; --bg2: #232833; --panel: #292f3b; --panel2: #333a48; --raise: #3a4151;
+  --line: #353c4a; --line2: #434b5c; --line3: #5b6579;
+  --ink: #e9ecf2; --dim: #b4bccb; --faint: #99a2b4;
+  --amber: #93c3f0; --green: #72d6a0; --red: #ff8a90; --cyan: #7fd3cc; --violet: #a3b8ee; --pink: #d9bb92;
+  --on-amber: #0d1c2c; --on-red: #2b0508; --sign-bg: #1d2129;
+  --add: rgba(114, 214, 160, 0.10); --del: rgba(255, 138, 144, 0.10);
+}
+/* Sage & Plum: soft sage paper with plum ink. */
+:root[data-theme='sage-plum'] {
+  color-scheme: light;
+  --bg: #ecefe9; --bg2: #e3e8e0; --panel: #fbfcfa; --panel2: #dfe6dc; --raise: #ffffff;
+  --line: #d9e0d5; --line2: #c6d0c1; --line3: #a7b3a1;
+  --ink: #1c231c; --dim: #465044; --faint: #5b6558;
+  --amber: #8a3d6b; --green: #2b6f3e; --red: #b5342a; --cyan: #1b6976; --violet: #5747a6; --pink: #a0465a;
+  --on-amber: #ffffff; --on-green: #ffffff; --on-lane: #ffffff; --sign-bg: #fbfcfa;
+  --add: rgba(43, 111, 62, 0.12); --del: rgba(181, 52, 42, 0.10);
+  --amber-soft: color-mix(in srgb, var(--amber) 11%, transparent); --sel: color-mix(in srgb, var(--amber) 8%, transparent);
+  --hover: rgba(0, 0, 0, 0.04);
+  --scrim: rgba(28, 35, 28, 0.3);
+  --shadow: 0 18px 50px -14px rgba(20, 30, 20, 0.28), 0 0 0 1px rgba(20, 30, 20, 0.08);
 }
 
 /* Syntax highlighting (highlight.js scopes), drawn from the theme colours so every theme gets a matching set. */

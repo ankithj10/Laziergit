@@ -709,7 +709,7 @@
   .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ab { display: flex; gap: 3px; flex: none; }
   .ab i { font: 700 9.5px var(--mono); font-style: normal; width: 16px; height: 16px; border-radius: 5px; display: grid; place-items: center; }
-  .ab .a { background: var(--cyan); color: #04141c; }
+  .ab .a { background: var(--cyan); color: var(--on-lane); }
   .ab .b { background: var(--amber); color: var(--on-amber); }
   .meta { display: flex; gap: 5px; align-items: center; flex: none; max-width: 45%; overflow: hidden; font: 500 10px var(--mono); color: var(--faint); white-space: nowrap; }
   .meta span { overflow: hidden; text-overflow: ellipsis; }

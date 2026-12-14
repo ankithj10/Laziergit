@@ -17,10 +17,13 @@
   let loading = $state(true);
   let seq = 0;
 
+  // Derived so that a new status with the same root does not reload the blame.
+  const repoRoot = $derived(root);
+
   $effect(() => {
     const mine = ++seq;
     loading = true;
-    ipc.blame(root, path, rev).then(
+    ipc.blame(repoRoot, path, rev).then(
       (l) => {
         if (mine !== seq) return;
         lines = l;

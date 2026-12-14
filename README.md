@@ -49,9 +49,9 @@ Right-click any commit to rebase, fix up, amend, reword, change its author and m
 
 <img src=".github/assets/menu.png" alt="Commit context menu beside the commit inspector">
 
-### Light and dark themes
+### Themes
 
-Follow the system or pick one, then override individual colors.
+Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate Sky or Sage & Plum, then override individual colors.
 
 <img src=".github/assets/light.png" alt="LazierGit in the light theme">
 

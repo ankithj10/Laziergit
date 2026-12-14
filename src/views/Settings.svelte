@@ -18,12 +18,16 @@
   let recording = $state<string | null>(null);
   let pending = $state<{ id: string; key: string; other: Bindable } | null>(null);
 
-  const themeKey = { system: 'settings.theme.system', dark: 'settings.theme.dark', light: 'settings.theme.light' } as const satisfies Record<Theme, string>;
+  const themeKey = { system: 'settings.theme.system', dark: 'settings.theme.dark', light: 'settings.theme.light', carbon: 'settings.theme.carbon', mulberry: 'settings.theme.mulberry', 'slate-sky': 'settings.theme.slateSky', 'sage-plum': 'settings.theme.sagePlum' } as const satisfies Record<Theme, string>;
   /** Fixed colours for the theme thumbnails, so each shows its own palette whatever theme is active. */
   const THEME_PREVIEW: Record<Theme, { bg: string; side: string; ink: string; faint: string; amber: string }> = {
     system: { bg: 'linear-gradient(90deg, #0e0f11 50%, #f7f7f8 50%)', side: 'linear-gradient(90deg, #131417 50%, #efeff1 50%)', ink: '#888', faint: '#666', amber: '#f5a524' },
     dark: { bg: '#0e0f11', side: '#131417', ink: '#ececee', faint: '#75767f', amber: '#f5a524' },
     light: { bg: '#f7f7f8', side: '#efeff1', ink: '#1c1d21', faint: '#696a74', amber: '#a35a00' },
+    carbon: { bg: '#000000', side: '#070707', ink: '#ededee', faint: '#7e7e85', amber: '#f2f2f3' },
+    mulberry: { bg: '#130f15', side: '#19141c', ink: '#f0e9f1', faint: '#8d8093', amber: '#f5ac85' },
+    'slate-sky': { bg: '#1d2129', side: '#232833', ink: '#e9ecf2', faint: '#99a2b4', amber: '#93c3f0' },
+    'sage-plum': { bg: '#ecefe9', side: '#e3e8e0', ink: '#1c231c', faint: '#5b6558', amber: '#8a3d6b' },
   };
 
   onMount(() => {
@@ -569,13 +573,13 @@
   .sw i { position: absolute; inset: 0; border-radius: 99px; background: var(--line3); transition: background .15s; }
   .sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .15s; }
   .sw input:checked + i { background: var(--amber); }
-  .sw input:checked + i::after { transform: translateX(16px); }
+  .sw input:checked + i::after { transform: translateX(16px); background: var(--knob-on); }
   .sw input:focus-visible + i { box-shadow: 0 0 0 3px var(--amber-soft); }
   .sw input:disabled { cursor: default; }
   .sw input:disabled + i { opacity: .4; }
 
   /* Theme cards */
-  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
   .tc { text-align: left; border: 1px solid var(--line2); border-radius: 10px; padding: 8px; background: var(--bg); }
   .tc:hover { border-color: var(--line3); }
   .tc.on { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
@@ -643,7 +647,6 @@
     .navlink { white-space: nowrap; }
     .navlink.on::before, .navlink .pill { display: none; }
     .bar, .inner { padding-left: 16px; padding-right: 16px; }
-    .themes { grid-template-columns: 1fr; }
     .set { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .c { justify-self: start; }
   }

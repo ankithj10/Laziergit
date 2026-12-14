@@ -104,7 +104,7 @@
   .gh { justify-content: flex-start; gap: 8px; font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding-top: 12px; }
   .gh .cnt { margin-left: auto; }
   .chip { width: 16px; height: 16px; border-radius: 5px; display: grid; place-items: center; font: 700 9.5px var(--mono); letter-spacing: 0; }
-  .chip.a { background: var(--cyan); color: #04141c; }
+  .chip.a { background: var(--cyan); color: var(--on-lane); }
   .chip.b { background: var(--amber); color: var(--on-amber); }
   .list { flex: 1; overflow: auto; padding: 4px 0; }
   .f { display: flex; align-items: center; gap: 9px; height: 28px; width: calc(100% - 12px); margin: 0 6px; padding: 0 10px; border-radius: 6px; color: var(--dim); text-align: left; }

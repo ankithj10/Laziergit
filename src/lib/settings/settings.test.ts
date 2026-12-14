@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { DEFAULTS, parseSettings } from './settings.svelte';
-import { resolveTheme } from './theme';
+import { isTheme, resolveTheme, THEMES } from './theme';
 
 describe('parseSettings', () => {
   it('returns defaults for missing or corrupt storage', () => {
@@ -24,6 +24,11 @@ describe('resolveTheme', () => {
     expect(resolveTheme('system', false)).toBe('dark');
     expect(resolveTheme('dark', true)).toBe('dark');
     expect(resolveTheme('light', false)).toBe('light');
+  });
+  it('keeps a curated theme whatever the OS prefers', () => {
+    expect(isTheme('slate-sky')).toBe(true);
+    expect(isTheme('neon')).toBe(false);
+    expect(resolveTheme('slate-sky', true)).toBe('slate-sky');
   });
 });
 
@@ -50,29 +55,29 @@ function contrast(a: string, b: string): number {
 }
 
 describe('theme contrast', () => {
-  const light = palette(tokens.slice(tokens.indexOf("[data-theme='light']")));
-  const dark = palette(tokens.slice(0, tokens.indexOf("[data-theme='light']")));
+  const block = (selector: string) => palette(tokens.match(new RegExp(`^${selector} \\{([^}]*)\\}`, 'm'))?.[1] ?? '');
+  const dark = block(':root');
 
-  for (const [name, p] of [['dark', dark], ['light', light]] as const) {
+  for (const name of THEMES.filter((n) => n !== 'system')) {
+    const own = name === 'dark' ? dark : block(`:root\\[data-theme='${name}'\\]`);
+    const p = { ...dark, ...own };
+    const isLight = luminance(p.bg) > 0.5;
+
     it(`${name}: text and accents are readable on the surfaces they sit on`, () => {
+      expect(own.bg, 'theme block in tokens.css').toBeDefined();
       for (const surface of ['bg', 'bg2', 'panel']) {
         expect(contrast(p.ink, p[surface]), `ink on ${surface}`).toBeGreaterThanOrEqual(7);
         expect(contrast(p.dim, p[surface]), `dim on ${surface}`).toBeGreaterThanOrEqual(4.5);
         for (const accent of ['amber', 'green', 'red', 'cyan', 'violet']) {
           expect(contrast(p[accent], p[surface]), `${accent} on ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
+        // Faint is placeholder text in light themes; in dark themes it is decorative and keeps a 3:1 floor.
+        expect(contrast(p.faint, p[surface]), `faint on ${surface}`).toBeGreaterThanOrEqual(isLight ? 4.5 : 3);
       }
       expect(contrast(p['on-amber'], p.amber), 'primary button').toBeGreaterThanOrEqual(4.5);
       expect(contrast(p['on-green'], p.green), 'selected option').toBeGreaterThanOrEqual(4.5);
     });
   }
-
-  it('light: placeholder text (faint) stays above 4.5:1 on every surface', () => {
-    for (const s of ['bg', 'bg2', 'panel']) expect(contrast(light.faint, light[s]), s).toBeGreaterThanOrEqual(4.5);
-  });
-  it('dark: faint keeps the 3:1 floor used for decorative text', () => {
-    expect(contrast(dark.faint, dark.bg)).toBeGreaterThanOrEqual(3);
-  });
 });
 
 describe('config layers', () => {

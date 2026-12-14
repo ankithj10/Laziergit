@@ -37,6 +37,6 @@
   h3 { font: 600 18px var(--display); letter-spacing: -.01em; margin-bottom: 8px; }
   p { color: var(--dim); margin-bottom: 18px; white-space: pre-wrap; }
   .acts { display: flex; justify-content: flex-end; gap: 10px; }
-  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.danger { background: var(--red); border-color: var(--red); color: var(--on-red); }
   .btn kbd { color: inherit; background: none; border-color: rgba(128,128,128,.4); }
 </style>

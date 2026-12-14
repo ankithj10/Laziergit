@@ -48,7 +48,7 @@ kbd{font:500 9.5px/1 var(--mono);padding:3px 5px;border:1px solid var(--line2);b
 .seg>button[disabled]{opacity:.35;cursor:default}
 .cnt{font:600 9.5px/1 var(--mono);padding:3px 6px;border-radius:99px;background:var(--panel2);color:var(--dim)}
 .cnt.acc{background:var(--amber);color:var(--on-amber)}
-.cnt.red{background:var(--red);color:#fff}
+.cnt.red{background:var(--red);color:var(--on-red)}
 /* Text field with a leading icon. */
 .field{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:var(--bg);color:var(--faint)}
 .field input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink)}

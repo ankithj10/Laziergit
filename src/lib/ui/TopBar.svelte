@@ -9,6 +9,7 @@
   import { repo } from '../stores/repo.svelte';
   import Icon from './Icon.svelte';
   import MidName from './MidName.svelte';
+  import Spinner from './Spinner.svelte';
 
   let maximized = $state(false);
   /** Native window handle; null in the browser dev mock, where the caption buttons are hidden. */
@@ -168,10 +169,10 @@
           {#if b.head}<MidName name={b.head} />{:else}<span class="det">{branchLabel}</span>{/if}
           <Icon name="chev" size={13} class="chev" />
         </button>
-        <div class="sync" role="group" aria-label={t('top.sync')}>
+        <div class="sync" class:pulling={repo.syncing === 'pull'} role="group" aria-label={t('top.sync')}>
           <div class="cap" role="status" class:busy={!!repo.syncing} title={b.upstream ?? t('top.noUpstream')}>
             {#if repo.syncing}
-              <span class="g work spin"><Icon name="refresh" size={12} />{t('top.working', { op: repo.syncing === 'fetch' ? t('top.fetch') : repo.syncing === 'pull' ? t('top.pull') : t('top.push') })}</span>
+              <span class="g work"><Spinner size={14} />{t('top.working', { op: repo.syncing === 'fetch' ? t('top.fetch') : repo.syncing === 'pull' ? t('top.pull') : t('top.push') })}</span>
             {:else if !b.upstream}
               <span class="no">{t('top.noUpstreamShort')}</span>
             {:else if b.ahead || b.behind}
@@ -182,9 +183,9 @@
             {/if}
           </div>
           <div class="grp acts">
-            <button class="icon" class:spin={repo.syncing === 'fetch'} disabled={repo.busy} aria-label={t('top.fetch')} title="{t('top.fetch')} (Ctrl+Shift+F)" onclick={() => repo.sync('fetch')}><Icon name="refresh" /></button>
-            <button class:go={b.behind > 0} class:dn={b.behind > 0} disabled={repo.busy || !b.upstream} title={b.upstream ? `${t('top.pull')} ${b.upstream} (Ctrl+Shift+L)` : t('top.noUpstream')} onclick={() => repo.sync('pull')}><Icon name="pull" /><span class="lbl">{t('top.pull')}</span></button>
-            <button class:go={b.ahead > 0 || !b.upstream} class:up={b.ahead > 0 || !b.upstream} disabled={repo.busy} title="{t('top.push')}{b.ahead ? ` ${b.ahead}` : ''} (Ctrl+Shift+P)" onclick={() => repo.sync('push')}><Icon name="push" /><span class="lbl">{t('top.push')}</span></button>
+            <button class="icon" class:run={repo.syncing === 'fetch'} disabled={repo.busy} aria-label={t('top.fetch')} title="{t('top.fetch')} (Ctrl+Shift+F)" onclick={() => repo.sync('fetch')}>{#if repo.syncing === 'fetch'}<Spinner />{:else}<Icon name="refresh" />{/if}</button>
+            <button class:run={repo.syncing === 'pull'} class:go={b.behind > 0} class:dn={b.behind > 0} disabled={repo.busy || !b.upstream} title={b.upstream ? `${t('top.pull')} ${b.upstream} (Ctrl+Shift+L)` : t('top.noUpstream')} onclick={() => repo.sync('pull')}>{#if repo.syncing === 'pull'}<Spinner />{:else}<Icon name="pull" />{/if}<span class="lbl">{t('top.pull')}</span></button>
+            <button class:run={repo.syncing === 'push'} class:go={b.ahead > 0 || !b.upstream} class:up={b.ahead > 0 || !b.upstream} disabled={repo.busy} title="{t('top.push')}{b.ahead ? ` ${b.ahead}` : ''} (Ctrl+Shift+P)" onclick={() => repo.sync('push')}>{#if repo.syncing === 'push'}<Spinner />{:else}<Icon name="push" />{/if}<span class="lbl">{t('top.push')}</span></button>
           </div>
           {#if b.head}
             <div class="grp prsplit" role="group" aria-label={t('host.menu')}>
@@ -252,17 +253,18 @@
   .branchbtn :global(.chev) { color: var(--faint); margin-left: auto; }
   .det { color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Sync: a status capsule (what's the state) beside plain actions (what can I do). Amber = to push, cyan = to pull. */
-  .sync { display: flex; align-items: center; gap: 8px; flex: none; }
+  .sync { display: flex; align-items: center; gap: 8px; flex: none; --op: var(--amber); }
+  .sync.pulling { --op: var(--cyan); }
   .cap { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--panel2); font: 600 12px var(--mono); white-space: nowrap; }
   .cap span { display: flex; align-items: center; gap: 3px; }
   .cap .up { color: var(--amber); } .cap .dn { color: var(--cyan); }
   .cap .g, .cap .no { font-family: var(--ui); font-weight: 500; gap: 5px; }
-  .cap .ok { color: var(--green); } .cap .no { color: var(--red); } .cap .work { color: var(--amber); }
+  .cap .ok { color: var(--green); } .cap .no { color: var(--red); } .cap .work { color: var(--op); }
   .acts > button.go { color: var(--ink); font-weight: 650; background: var(--hover); }
   .acts > button.go.up :global(.ic) { color: var(--amber); }
   .acts > button.go.dn :global(.ic) { color: var(--cyan); }
-  .spin :global(.ic) { animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  /* The running action stays lit while the rest of the toolbar is disabled. */
+  .acts > button.run[disabled] { opacity: 1; color: var(--op); background: color-mix(in srgb, var(--op) 10%, transparent); }
   .cmdk { display: flex; align-items: center; gap: 9px; flex: 0 1 280px; min-width: 170px; height: 30px; padding: 0 6px 0 10px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--faint); }
   .cmdk:hover { border-color: var(--line3); color: var(--dim); }
   .cmdk span { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

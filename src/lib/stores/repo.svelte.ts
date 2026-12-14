@@ -48,6 +48,11 @@ interface TabSnapshot {
   bisect: BisectState | null;
 }
 
+/** The checked-out branch or its tip changed, or an operation started or ended. */
+function headMoved(prev: RepoStatus, next: RepoStatus): boolean {
+  return prev.branch.oid !== next.branch.oid || prev.branch.head !== next.branch.head || prev.operation !== next.operation;
+}
+
 class RepoStore {
   status = $state.raw<RepoStatus | null>(null);
   error = $state<string | null>(null);
@@ -148,12 +153,7 @@ class RepoStore {
       if (prev?.root !== this.status.root || prev.branch.oid !== this.status.branch.oid) this.historyRev++;
       // Stack, submodules and the reflog-derived undo state are the costly probes; they only change
       // when the repo, the checked-out branch or its tip moved, or an operation started or ended.
-      const moved =
-        !prev ||
-        prev.root !== this.status.root ||
-        prev.branch.oid !== this.status.branch.oid ||
-        prev.branch.head !== this.status.branch.head ||
-        prev.operation !== this.status.operation;
+      const moved = !prev || prev.root !== this.status.root || headMoved(prev, this.status);
       void this.refreshBranches();
       void this.refreshStashesAndTags(moved);
       if (moved) void this.refreshUndoState();
@@ -228,8 +228,7 @@ class RepoStore {
       const next = await ipc.getStatus(root);
       if (seq !== this.switchSeq || root !== this.root) return;
       const prev = this.status!;
-      const moved = prev.branch.oid !== next.branch.oid || prev.branch.head !== next.branch.head || prev.operation !== next.operation;
-      if (moved) await this.run(() => Promise.resolve(next), seq);
+      if (headMoved(prev, next)) await this.run(() => Promise.resolve(next), seq);
       else if (!sameJson(next, prev)) {
         this.status = next;
         this.statusRev++;
@@ -371,21 +370,36 @@ class RepoStore {
     }
   }
 
+  /**
+   * Quiet by design: unlike `run`, it leaves `busy` and the error banner alone and keeps an unchanged status.
+   * A background fetch that brings nothing still touches `.git/refs`, so anything louder makes the UI flicker.
+   */
   private async refreshScopes(scopes: ChangeScope[]) {
     const root = this.root;
     if (!root) return;
-    if (scopes.includes('refs')) return this.refresh();
+    const refs = scopes.includes('refs');
     try {
-      if (scopes.includes('status')) {
+      if (refs || scopes.includes('status')) {
         const next = await ipc.getStatus(root);
         if (root !== this.root) return;
-        if (!sameJson(next, this.status)) {
+        const prev = this.status!;
+        const changed = !sameJson(next, prev);
+        const moved = headMoved(prev, next);
+        if (changed) {
           this.status = next;
           this.statusRev++;
-          void this.refreshBisect();
+          if (prev.branch.oid !== next.branch.oid) this.historyRev++;
         }
+        if (moved) void this.refreshUndoState();
+        // Branches and tags can change while the status stays the same.
+        if (refs || moved) {
+          void this.refreshBranches();
+          void this.refreshStashesAndTags(moved);
+        }
+        if (refs || changed) void this.refreshBisect();
+        if (refs) void this.refreshLog();
       }
-      if (scopes.includes('stash')) {
+      if (!refs && scopes.includes('stash')) {
         const stashes = await ipc.stashes(root);
         if (root === this.root) this.stashes = stashes;
       }

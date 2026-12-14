@@ -838,7 +838,7 @@
   .mk.good { color: var(--green); } .mk.bad { color: var(--red); } .mk.skip { color: var(--faint); }
   .cr .au { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dim); font-size: 12px; overflow: hidden; }
   .an { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .av { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 600 8.5px var(--mono); color: #0b0b0b; }
+  .av { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 600 8.5px var(--mono); color: var(--on-lane); }
   .av.big { width: 30px; height: 30px; font-size: 10.5px; }
   .cr .dt { color: var(--faint); font-size: 12px; white-space: nowrap; }
   .hs { display: flex; align-items: center; gap: 7px; font: 400 10.5px var(--mono); color: var(--faint); }

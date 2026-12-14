@@ -39,7 +39,7 @@
   .cbar { display: flex; align-items: center; gap: 8px; min-height: 44px; border: 1px solid var(--amber-line); border-radius: 10px; padding: 6px 10px 6px 14px; background: linear-gradient(90deg, var(--amber-soft), transparent 80%); }
   .tag { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
   .chip { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font: 700 10px var(--mono); flex: none; }
-  .chip.a { background: var(--cyan); color: #04141c; }
+  .chip.a { background: var(--cyan); color: var(--on-lane); }
   .chip.b { background: var(--amber); color: var(--on-amber); }
   .cbar :global(.rp) { flex: 0 1 230px; }
   .swap { width: 28px; height: 28px; border-radius: 7px; color: var(--dim); }

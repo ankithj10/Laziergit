@@ -90,14 +90,18 @@
   const canSelect = $derived(canPick || canRemove);
   const changeable = (k: string) => k === 'add' || k === 'del';
 
+  // `root={repo.root}` reads through to the whole status; deriving it re-fetches only when the path changes.
+  const repoRoot = $derived(root);
+
   // Re-fetch when the target or the repo revision changes; ignore stale responses.
   $effect(() => {
     const mine = ++seq;
+    const dir = repoRoot;
     const s = $state.snapshot(spec) as DiffSpec;
     void rev;
     const opts = { context: repo.diffContext, ignore_whitespace: repo.diffIgnoreWs };
     const key = JSON.stringify([s, opts.context, opts.ignore_whitespace]);
-    ipc.diff(root, s, opts).then(
+    ipc.diff(dir, s, opts).then(
       (d) => {
         if (mine === seq) {
           diff = d;
@@ -108,7 +112,7 @@
           lastPick = null;
           blob = null;
           if (d.binary || isSvgPath(s.path)) {
-            ipc.blobDiff(root, s).then(
+            ipc.blobDiff(dir, s).then(
               (b) => {
                 if (mine === seq) blob = b;
               },
