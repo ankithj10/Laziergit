@@ -142,7 +142,7 @@ export function install() {
         case 'list_custom_commands':
           return { user: [], repo: [], has_repo_file: false, repo_trusted: false, repo_digest: '', disabled_by_policy: false, errors: [] };
         case 'check_update':
-          return { current: '0.1.2', latest: '0.2.0', available: true, can_install: true };
+          return { current: '0.2.0', latest: '0.3.0', available: true, can_install: true };
         case 'hosting_info':
           return { provider: 'github', remote: 'origin', repo_url: 'https://github.com/ankith/lazier-git', prs_url: '', pr_create_url: '', branch_url: '' };
         case 'get_reflog':
