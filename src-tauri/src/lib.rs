@@ -2,6 +2,7 @@ mod commands;
 mod memory;
 mod portable;
 mod state;
+mod update;
 mod watcher;
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -71,6 +72,7 @@ pub fn run() {
                 eprintln!("askpass bridge unavailable: {e}");
             }
             portable::create_main_window(app.handle(), &data_dir)?;
+            update::cleanup();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -93,6 +95,8 @@ pub fn run() {
             commands::checkout_branch,
             commands::create_branch,
             commands::delete_branch,
+            commands::list_orphan_branches,
+            commands::delete_branches,
             commands::rename_branch,
             commands::previous_branch,
             commands::set_branch_upstream,
@@ -175,6 +179,9 @@ pub fn run() {
             commands::auth_answer,
             commands::hosting_info,
             commands::open_hosting_link,
+            commands::check_update,
+            commands::install_update,
+            commands::open_releases_page,
             commands::pr_state,
             commands::list_editors,
             commands::open_in_editor,

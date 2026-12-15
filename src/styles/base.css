@@ -2,6 +2,8 @@
 html,body,#app{height:100%}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--ui);overflow:hidden;min-width:640px;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+/* Tab labels are controls, not content: a drag or double-click must not highlight them. */
+[role=tablist]{user-select:none}
 input,textarea,select{font:inherit;color:inherit}
 ::selection{background:var(--amber);color:var(--on-amber)}
 ::-webkit-scrollbar{width:10px;height:10px}

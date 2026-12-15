@@ -63,7 +63,7 @@ Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate Sky or Sage & Pl
 | **Diffs** | Unified or split view, word-level highlighting, syntax highlighting, image comparison, external difftool. |
 | **History** | Commit graph, search by message or path, blame, file history, compare any two refs, reflog. |
 | **Rewriting** | Interactive rebase, fixup and autosquash, amend old commits, move or remove lines from a commit, cherry-pick, revert. |
-| **Branches** | Create, rename, delete, merge, rebase (including `--onto`), upstream tracking, stacked branches. |
+| **Branches** | Create, rename, delete, merge, rebase (including `--onto`), upstream tracking, stacked branches, cleanup of local-only branches. |
 | **More Git** | Stashes, tags, remotes, worktrees, submodules, bisect. |
 | **Sync** | Fetch, pull, push and force-with-lease, optional background fetch, credential prompts. |
 | **Hosting** | Pull request and branch links for GitHub, GitLab, Bitbucket, Azure DevOps and Gitea/Forgejo. Optional PR status through `gh` or `az`. |
@@ -97,6 +97,12 @@ The result is `src-tauri\target\release\lazier-git.exe`. Copy it to any folder y
 
 > [!NOTE]
 > LazierGit writes its settings, window position and temporary files to a `data` folder beside the executable. Set `LAZIER_GIT_DATA_DIR` to put them somewhere else.
+
+## Updating
+
+Open **Settings > Updates** (or run **Check for updates** from the command palette). If a newer release is on GitHub, **Update** downloads it, checks it against the release's SHA-256 file, replaces the executable and restarts the app. The `data` folder is left as it is.
+
+The app contacts GitHub only when you ask it to check.
 
 ## Keyboard shortcuts
 

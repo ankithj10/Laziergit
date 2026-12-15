@@ -29,6 +29,18 @@ pub struct PrState {
     pub url: String,
 }
 
+/// Result of asking GitHub for the latest release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct UpdateInfo {
+    pub current: String,
+    pub latest: String,
+    /// The latest release is newer than the running app.
+    pub available: bool,
+    /// This build can replace itself (a Windows release build).
+    pub can_install: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
 pub struct EditorPreset {

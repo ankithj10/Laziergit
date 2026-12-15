@@ -1,5 +1,6 @@
 use crate::repo::{check_arg, Repo};
-use gt_core::{AppError, AppResult, BranchEntry};
+use gt_core::{AppError, AppResult, BranchEntry, OrphanBranch};
+use std::collections::HashSet;
 
 const FORMAT: &str = "--format=%(HEAD)%1f%(refname)%1f%(refname:short)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(contents:subject)%1f%(committerdate:unix)";
 
@@ -54,6 +55,37 @@ fn sort_by_activity(v: &mut [(BranchEntry, i64)], recent: &[String]) {
     });
 }
 
+const LOCAL_FORMAT: &str =
+    "--format=%(refname)%1f%(objectname)%1f%(upstream)%1f%(worktreepath)%1f%(contents:subject)%1f%(committerdate:unix)";
+
+/// Local branches from `LOCAL_FORMAT` lines that no remote has: neither their upstream nor a branch of the
+/// same name. Checked-out branches (here or in another worktree) are left out, since git will not delete them.
+/// `unpushed` is left at zero.
+fn parse_orphans(raw: &str, remotes: &[&str], tracking: &HashSet<&str>) -> Vec<OrphanBranch> {
+    raw.lines()
+        .filter_map(|line| {
+            let f: Vec<&str> = line.split('\x1f').collect();
+            let [full, oid, upstream, worktree, subject, time] = f[..] else {
+                return None;
+            };
+            let name = full.strip_prefix("refs/heads/")?;
+            let remote_upstream = upstream.starts_with("refs/remotes/");
+            let in_remote = (remote_upstream && tracking.contains(upstream))
+                || remotes
+                    .iter()
+                    .any(|r| tracking.contains(format!("refs/remotes/{r}/{name}").as_str()));
+            (worktree.is_empty() && !in_remote).then(|| OrphanBranch {
+                name: name.to_string(),
+                oid: oid.to_string(),
+                gone: remote_upstream,
+                unpushed: 0,
+                subject: subject.to_string(),
+                time: time.trim().parse().unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
 pub fn parse(raw: &str) -> Vec<BranchEntry> {
     parse_timed(raw).into_iter().map(|(b, _)| b).collect()
 }
@@ -91,17 +123,62 @@ fn parse_timed(raw: &str) -> Vec<(BranchEntry, i64)> {
 
 impl Repo {
     pub fn branches(&self) -> AppResult<Vec<BranchEntry>> {
-        let out = self
-            .git
-            .read(&self.root, ["for-each-ref", FORMAT, "refs/heads", "refs/remotes"])?;
-        let mut v = parse_timed(&out.stdout_str());
-        let recent = self
-            .git
-            .read(&self.root, ["reflog", "-n", "1000", "--format=%gs"])
-            .map(|o| checkout_recency(&o.stdout_str()))
-            .unwrap_or_default();
+        // Both commands run at once, so the list costs one process start-up of waiting instead of two.
+        let (out, recent) = std::thread::scope(|s| {
+            let recent = s.spawn(|| {
+                self.git
+                    .read(&self.root, ["reflog", "-n", "1000", "--format=%gs"])
+                    .map(|o| checkout_recency(&o.stdout_str()))
+                    .unwrap_or_default()
+            });
+            let out = self
+                .git
+                .read(&self.root, ["for-each-ref", FORMAT, "refs/heads", "refs/remotes"]);
+            (out, recent.join().unwrap_or_default())
+        });
+        let mut v = parse_timed(&out?.stdout_str());
         sort_by_activity(&mut v, &recent);
         Ok(v.into_iter().map(|(b, _)| b).collect())
+    }
+
+    /// Local branches that exist on no remote, newest first. Empty when the repository has no remote,
+    /// where every branch would otherwise qualify. Reads the remote-tracking refs, so it is as fresh as the last fetch.
+    pub fn orphan_branches(&self) -> AppResult<Vec<OrphanBranch>> {
+        let remotes = self.git.read(&self.root, ["remote"])?.stdout_str();
+        let remotes: Vec<&str> = remotes.lines().filter(|l| !l.is_empty()).collect();
+        if remotes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tracking = self
+            .git
+            .read(&self.root, ["for-each-ref", "--format=%(refname)", "refs/remotes"])?
+            .stdout_str();
+        let locals = self.git.read(
+            &self.root,
+            ["for-each-ref", "--sort=-committerdate", LOCAL_FORMAT, "refs/heads"],
+        )?;
+        let mut v = parse_orphans(&locals.stdout_str(), &remotes, &tracking.lines().collect());
+        for b in &mut v {
+            let full = format!("refs/heads/{}", b.name);
+            let count = self.git.read(
+                &self.root,
+                ["rev-list", "--count", full.as_str(), "--not", "--remotes", "--"],
+            )?;
+            b.unpushed = count.stdout_str().trim().parse().unwrap_or(0);
+        }
+        Ok(v)
+    }
+
+    /// Force-delete several local branches. Git deletes every one it can and reports the rest as an error.
+    pub fn delete_branches(&self, names: &[String]) -> AppResult<()> {
+        if names.is_empty() {
+            return Ok(());
+        }
+        for n in names {
+            check_arg("branch", n)?;
+        }
+        let args = ["branch", "-D"].into_iter().chain(names.iter().map(String::as_str));
+        self.git.write(&self.root, args).map(|_| ())
     }
 
     /// Switch to a local branch, or create a tracking branch from a remote one.

@@ -87,7 +87,7 @@
 <svelte:window onmousedown={outside} onresize={() => menu.close()} />
 
 {#if req}
-  <div class="menu" class:wide={req.filter !== undefined} class:placed role="menu" tabindex="-1" bind:this={box} style:left="{pos.x}px" style:top="{pos.y}px" style:width={req.width ? `${req.width}px` : undefined} onkeydown={onKey}>
+  <div class="menu" class:wide={req.filter !== undefined} class:grow={req.grow} class:placed role="menu" tabindex="-1" bind:this={box} style:left="{pos.x}px" style:top="{pos.y}px" style:width={req.width ? `${req.width}px` : undefined} onkeydown={onKey}>
     {#if req.title}<div class="title" title={req.title}>{req.title}</div>{/if}
     {#if req.filter !== undefined}
       <label class="field find"><Icon name="search" size={14} /><input bind:value={query} placeholder={req.filter} aria-label={req.filter} /></label>
@@ -115,7 +115,8 @@
   .menu { position: fixed; z-index: 120; min-width: 240px; max-width: 340px; max-height: min(420px, calc(100vh - 16px)); overflow: auto; padding: 5px; border-radius: 11px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); outline: 0; visibility: hidden; contain: layout paint; }
   /* Hidden until measured and positioned, so it never flashes at the wrong place. */
   .menu.placed { visibility: visible; animation: pop .1s ease-out; }
-  .menu.wide { width: 420px; max-width: calc(100vw - 16px); }
+  .menu.wide { width: 600px; max-width: calc(100vw - 16px); }
+  .menu.grow { width: max-content; min-width: 340px; max-width: min(640px, calc(100vw - 16px)); }
   @keyframes pop { from { opacity: 0; } }
   .title { padding: 8px 10px 6px; font: 600 13px var(--display); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Stays pinned while a long list scrolls underneath. */

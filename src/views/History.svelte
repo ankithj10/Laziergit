@@ -80,7 +80,11 @@
       // Show the newest commit by default: when nothing is selected yet, and whenever another branch's history is opened.
       if (reset && page.length && (selectFirst || !selected)) {
         selectFirst = false;
-        void select(page.find(isHeadCommit) ?? page[0]);
+        const next = page.find(isHeadCommit) ?? page[0];
+        void select(next);
+        // After a pull the list may be scrolled away from the new tip.
+        if (revealTip) reveal(page.indexOf(next));
+        revealTip = false;
       }
       error = null;
       if (!search.trim() && !pathFilter.trim()) cache.set(root, { commits, done, sig });
@@ -98,14 +102,23 @@
   let shownRoot: string | null = null;
   /** Set when the branch or scope being viewed changes, so the draw-in plays once the new page lands. */
   let replayOnLoad = false;
-  /** Set with `replayOnLoad`: the next page that lands replaces the selection with its first commit. */
+  /** The next page that lands replaces the selection with the checked-out commit, else its first one. */
   let selectFirst = false;
+  /** Set with `selectFirst` after a pull: also scroll the list to that commit. */
+  let revealTip = false;
+  let shownPull = repo.pulledRev;
   let shownView = `${repo.historyBranch}|${repo.historyScope}`;
   $effect(() => {
     const root = repo.root;
     const sig = `${repo.historyRev}|${repo.historyBranch}|${repo.historyScope}`;
     const view = `${repo.historyBranch}|${repo.historyScope}`;
+    const pulled = repo.pulledRev;
     untrack(() => {
+      if (pulled !== shownPull) {
+        shownPull = pulled;
+        // Another branch's history is left alone: the pull did not change it.
+        if (!viewingOther) selectFirst = revealTip = true;
+      }
       if (view !== shownView) {
         shownView = view;
         replayOnLoad = true;
@@ -451,12 +464,15 @@
     const next = commits[j];
     if (!next) return;
     void select(next);
-    // The target row may not be rendered (windowed list), so scroll by arithmetic.
-    if (listEl) {
-      const top = j * rh;
-      if (top < listEl.scrollTop) listEl.scrollTop = top;
-      else if (top + rh > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + rh - listEl.clientHeight;
-    }
+    reveal(j);
+  }
+
+  /** The target row may not be rendered (windowed list), so scroll by arithmetic. */
+  function reveal(i: number) {
+    if (!listEl) return;
+    const top = i * rh;
+    if (top < listEl.scrollTop) listEl.scrollTop = top;
+    else if (top + rh > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + rh - listEl.clientHeight;
   }
 
   /** The menu entry (rebase / edit / more groups) with one of these labels, if the selected commit allows it. */

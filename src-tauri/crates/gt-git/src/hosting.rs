@@ -7,9 +7,6 @@ use gt_core::{AppError, AppResult, HostingInfo, PrState};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Turns a hosting CLI's JSON output into pull requests.
-type PrParser = fn(&str) -> Vec<PrState>;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provider {
     GitHub,
@@ -196,22 +193,39 @@ pub fn links(
 }
 
 fn azure_repo_url(loc: &RemoteLoc) -> String {
-    let p = &loc.path;
-    let enc_all = |v: &[String]| v.iter().map(|s| enc(s, false)).collect::<Vec<_>>().join("/");
-    if loc.host.starts_with("ssh.") && p.first().map(String::as_str) == Some("v3") && p.len() >= 4 {
-        // ssh.dev.azure.com:v3/<org>/<project>/<repo>
-        return format!(
-            "https://dev.azure.com/{}/{}/_git/{}",
-            enc(&p[1], false),
-            enc(&p[2], false),
-            enc(&p[3], false)
-        );
+    // Azure clone URLs arrive already percent-encoded (`My%20Project`): decode before encoding.
+    let p: Vec<String> = loc.path.iter().map(|s| enc(&dec(s), false)).collect();
+    let ssh = loc.host.starts_with("ssh.") || loc.host.starts_with("vs-ssh.");
+    if ssh && p.first().map(String::as_str) == Some("v3") && p.len() >= 4 {
+        // ssh.dev.azure.com:v3/<org>/<project>/<repo> (older: vs-ssh.visualstudio.com)
+        return format!("https://dev.azure.com/{}/{}/_git/{}", p[1], p[2], p[3]);
     }
-    if loc.host.ends_with("visualstudio.com") {
-        // https://<org>.visualstudio.com[/DefaultCollection]/<project>/_git/<repo>
-        return format!("https://{}/{}", loc.host, enc_all(p));
+    // https://dev.azure.com/<org>/<project>/_git/<repo> or <org>.visualstudio.com/<project>/_git/<repo>
+    format!("https://{}/{}", loc.host, p.join("/"))
+}
+
+/// Undo percent-encoding; a `%` not followed by two hex digits is kept as it is.
+fn dec(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b
+            .get(i + 1..i + 3)
+            .filter(|h| b[i] == b'%' && h.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        match hex {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
     }
-    format!("https://{}/{}", loc.host, enc_all(p))
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Link to one commit.
@@ -286,8 +300,9 @@ pub fn parse_gh_prs(raw: &str) -> Vec<PrState> {
 }
 
 /// Parse `az repos pr list --output json`. Azure reports `active`/`completed`/`abandoned`; these are
-/// mapped to `OPEN`/`MERGED`/`CLOSED` to match `gh`. The page URL is built from the repository URL.
-pub fn parse_az_prs(raw: &str) -> Vec<PrState> {
+/// mapped to `OPEN`/`MERGED`/`CLOSED` to match `gh`. Page URLs are built from `repo_url`, the web
+/// address of the repository: the list call leaves `repository.webUrl` null.
+pub fn parse_az_prs(raw: &str, repo_url: &str) -> Vec<PrState> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) else {
         return Vec::new();
     };
@@ -296,8 +311,7 @@ pub fn parse_az_prs(raw: &str) -> Vec<PrState> {
             a.iter()
                 .filter_map(|p| {
                     let number = p.get("pullRequestId")?.as_u64()? as u32;
-                    let web = p.get("repository")?.get("webUrl")?.as_str()?.trim_end_matches('/');
-                    let url = format!("{web}/pullrequest/{number}");
+                    let url = format!("{repo_url}/pullrequest/{number}");
                     let state = match p.get("status")?.as_str()? {
                         "active" => "OPEN",
                         "completed" => "MERGED",
@@ -390,50 +404,54 @@ impl Repo {
     pub fn pr_state(&self, branch: &str) -> AppResult<Option<Vec<PrState>>> {
         check_arg("branch", branch)?;
         // Unrecognised remotes keep the original behaviour: let `gh` try.
-        let provider = self
-            .hosting_info(None)
-            .ok()
+        let info = self.hosting_info(None).ok();
+        let provider = info
+            .as_ref()
             .and_then(|i| Provider::from_id(&i.provider))
             .unwrap_or(Provider::GitHub);
-        let (program, args, parse): (&str, Vec<&str>, PrParser) = match provider {
-            Provider::GitHub => (
-                "gh",
-                vec![
-                    "pr",
-                    "list",
-                    "--head",
-                    branch,
-                    "--state",
-                    "all",
-                    "--limit",
-                    "5",
-                    "--json",
-                    "number,title,state,url,isDraft",
-                ],
-                parse_gh_prs,
-            ),
-            Provider::Azure => (
-                if cfg!(windows) { "az.cmd" } else { "az" },
-                vec![
-                    "repos",
-                    "pr",
-                    "list",
-                    "--source-branch",
-                    branch,
-                    "--status",
-                    "all",
-                    "--top",
-                    "5",
-                    "--detect",
-                    "true",
-                    "--output",
-                    "json",
-                ],
-                parse_az_prs,
-            ),
-            _ => return Ok(None),
-        };
-        Ok(self.run_cli(program, &args).map(|raw| parse(&raw)))
+        Ok(match provider {
+            Provider::GitHub => self
+                .run_cli(
+                    "gh",
+                    &[
+                        "pr",
+                        "list",
+                        "--head",
+                        branch,
+                        "--state",
+                        "all",
+                        "--limit",
+                        "5",
+                        "--json",
+                        "number,title,state,url,isDraft",
+                    ],
+                )
+                .map(|raw| parse_gh_prs(&raw)),
+            Provider::Azure => {
+                // Azure is only ever chosen from `info`, so this cannot return early in practice.
+                let Some(info) = info else { return Ok(None) };
+                self.run_cli(
+                    if cfg!(windows) { "az.cmd" } else { "az" },
+                    &[
+                        "repos",
+                        "pr",
+                        "list",
+                        "--source-branch",
+                        branch,
+                        "--status",
+                        "all",
+                        "--top",
+                        "5",
+                        "--detect",
+                        "true",
+                        "--output",
+                        "json",
+                    ],
+                )
+                .map(|raw| parse_az_prs(&raw, &info.repo_url))
+            }
+            _ => None,
+        })
     }
 
     /// Run a hosting CLI in the repository with prompts off and a timeout; `None` on any failure.
@@ -593,12 +611,14 @@ mod tests {
 
     #[test]
     fn az_output_is_mapped_to_gh_shapes() {
+        // As the list call returns it: `repository.webUrl` is null.
         let v = parse_az_prs(
             r#"[{"pullRequestId":12,"title":"Add y","status":"completed","isDraft":false,
-                 "repository":{"webUrl":"https://dev.azure.com/o/p/_git/r"}},
+                 "repository":{"name":"r","webUrl":null}},
                 {"pullRequestId":13,"title":"wip","status":"active","isDraft":true,
-                 "repository":{"webUrl":"https://dev.azure.com/o/p/_git/r/"}},
-                {"pullRequestId":14,"title":"x","status":"weird","repository":{"webUrl":"https://h/r"}}]"#,
+                 "repository":{"name":"r","webUrl":null}},
+                {"pullRequestId":14,"title":"x","status":"weird"}]"#,
+            "https://dev.azure.com/o/p/_git/r",
         );
         assert_eq!(v.len(), 2);
         assert_eq!(
@@ -606,6 +626,15 @@ mod tests {
             ("MERGED", "https://dev.azure.com/o/p/_git/r/pullrequest/12")
         );
         assert!(v[1].draft && v[1].state == "OPEN" && v[1].url.ends_with("/_git/r/pullrequest/13"));
-        assert!(parse_az_prs("not json").is_empty());
+        assert!(parse_az_prs("not json", "https://h/r").is_empty());
+    }
+
+    #[test]
+    fn azure_encoded_and_legacy_ssh_remotes_link_correctly() {
+        let a = info("https://org@dev.azure.com/org/My%20Project/_git/repo", None, None);
+        assert_eq!(a.repo_url, "https://dev.azure.com/org/My%20Project/_git/repo");
+        let b = info("org@vs-ssh.visualstudio.com:v3/org/My%20Project/repo", None, None);
+        assert_eq!(b.repo_url, a.repo_url);
+        assert_eq!(dec("100%_%zz"), "100%_%zz");
     }
 }

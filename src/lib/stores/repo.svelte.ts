@@ -71,6 +71,8 @@ class RepoStore {
   submodules = $state.raw<Submodule[]>([]);
   /** Bumped when history may have changed (commit, checkout, fetch...). */
   historyRev = $state(0);
+  /** Bumped when a pull moves the checked-out branch, so History selects its new tip. */
+  pulledRev = $state(0);
   /** Branch whose history the History view shows (viewed, not checked out); null shows every branch. */
   historyBranch = $state<string | null>(null);
   /** Which refs History lists when no single branch is picked: every branch, or just the checked-out one. */
@@ -108,6 +110,8 @@ class RepoStore {
   autoFetchError = $state<string | null>(null);
   private autoFetching = false;
   private snapshots = new Map<string, TabSnapshot>();
+  /** Background tabs whose cached lists are behind the repository; reloaded when the tab is shown again. */
+  private outdated = new Set<string>();
   /** Bumped on every tab switch; a response that started before the latest switch is dropped. */
   private switchSeq = 0;
   /** Status of a repository that finished opening after the user had already moved on. */
@@ -139,13 +143,24 @@ class RepoStore {
   private async run(fn: () => Promise<RepoStatus>, guard?: number): Promise<boolean> {
     this.notARepo = null;
     this.busy = true;
+    const from = this.root;
     try {
-      const prev = this.status;
       const next = await fn();
       if (guard !== undefined && guard !== this.switchSeq) {
         this.stale = next;
         this.lastKind = null;
         return false;
+      }
+      // The user changed tabs while this ran: the result belongs to the tab they left.
+      if (guard === undefined && this.root !== from) {
+        this.outdated.add(next.root);
+        return true;
+      }
+      const prev = this.status;
+      // Another repository takes over the panels: bring its own cached lists (or none), never keep the previous ones.
+      if (prev && prev.root !== next.root) {
+        this.saveSnapshot();
+        this.applyLists(this.snapshots.get(next.root));
       }
       this.status = next;
       this.error = null;
@@ -176,7 +191,6 @@ class RepoStore {
   }
 
   async open(path: string, guard?: number) {
-    this.saveSnapshot();
     guard ??= ++this.switchSeq;
     // A registered tab already has its backend handle: skip the `rev-parse --show-toplevel` of `open_repo`.
     const known = this.tabs.includes(path);
@@ -194,7 +208,7 @@ class RepoStore {
   }
 
   private saveSnapshot() {
-    if (!this.status) return;
+    if (!this.status || !this.tabs.includes(this.status.root)) return;
     this.snapshots.set(this.status.root, {
       status: this.status,
       branches: this.branches,
@@ -211,15 +225,38 @@ class RepoStore {
 
   private applySnapshot(s: TabSnapshot) {
     this.status = s.status;
-    this.branches = s.branches;
-    this.stashes = s.stashes;
-    this.tags = s.tags;
-    this.remotes = s.remotes;
-    this.worktrees = s.worktrees;
-    this.stack = s.stack;
-    this.submodules = s.submodules;
-    this.undoState = s.undoState;
-    this.bisect = s.bisect;
+    this.applyLists(s);
+  }
+
+  private applyLists(s?: TabSnapshot) {
+    this.branches = s?.branches ?? [];
+    this.stashes = s?.stashes ?? [];
+    this.tags = s?.tags ?? [];
+    this.remotes = s?.remotes ?? [];
+    this.worktrees = s?.worktrees ?? [];
+    this.stack = s?.stack ?? [];
+    this.submodules = s?.submodules ?? [];
+    this.undoState = s?.undoState ?? { undo: null, redo: null };
+    this.bisect = s?.bisect ?? null;
+  }
+
+  /** A repository that is not on screen changed: its cached lists need a reload. */
+  markOutdated(root: string) {
+    if (this.tabs.includes(root)) this.outdated.add(root);
+  }
+
+  /** Apply a load only if its tab is still on screen. An equal value is skipped so the panel does not re-render. */
+  private async load<T>(root: string, pending: Promise<T>, current: () => T, apply: (v: T) => void) {
+    const v = await pending;
+    if (root !== this.root) this.outdated.add(root);
+    else if (!sameJson(v, current())) apply(v);
+  }
+
+  private reloadLists() {
+    void this.refreshBranches();
+    void this.refreshStashesAndTags();
+    void this.refreshUndoState();
+    void this.refreshBisect();
   }
 
   /** Check a cached tab against the repository: one `status`, and the full refresh only if HEAD or an operation moved. */
@@ -269,7 +306,17 @@ class RepoStore {
     this.notARepo = null;
     this.statusRev++;
     this.remember(root);
+    if (this.outdated.delete(root)) this.reloadLists();
     await this.revalidate(root, seq);
+  }
+
+  /** Put an open tab at position `to`. Ctrl+Tab and the repository menu follow the same order. */
+  moveTab(root: string, to: number) {
+    const from = this.tabs.indexOf(root);
+    if (from < 0 || from === to) return;
+    const next = this.tabs.filter((t) => t !== root);
+    next.splice(to, 0, root);
+    this.tabs = next;
   }
 
   async closeTab(root: string) {
@@ -277,6 +324,7 @@ class RepoStore {
     if (i < 0) return;
     this.tabs = this.tabs.filter((t) => t !== root);
     this.snapshots.delete(root);
+    this.outdated.delete(root);
     historyCache.delete(root);
     try {
       await ipc.closeRepo(root);
@@ -286,17 +334,10 @@ class RepoStore {
     if (root !== this.root) return;
     const next = this.tabs[Math.min(i, this.tabs.length - 1)];
     if (next) {
-      await this.open(next);
+      await this.activate(next);
     } else {
       this.status = null;
-      this.branches = [];
-      this.stashes = [];
-      this.tags = [];
-      this.remotes = [];
-      this.worktrees = [];
-      this.stack = [];
-      this.submodules = [];
-      this.undoState = { undo: null, redo: null };
+      this.applyLists();
       this.compare = null;
       this.error = null;
     }
@@ -400,8 +441,7 @@ class RepoStore {
         if (refs) void this.refreshLog();
       }
       if (!refs && scopes.includes('stash')) {
-        const stashes = await ipc.stashes(root);
-        if (root === this.root) this.stashes = stashes;
+        await this.load(root, ipc.stashes(root), () => this.stashes, (v) => (this.stashes = v));
       }
     } catch {
       /* a failed background probe is retried by the next event */
@@ -456,7 +496,7 @@ class RepoStore {
       return;
     }
     try {
-      this.bisect = await ipc.bisectState(root);
+      await this.load(root, ipc.bisectState(root), () => this.bisect, (v) => (this.bisect = v));
     } catch {
       /* the banner falls back to a generic message */
     }
@@ -496,23 +536,33 @@ class RepoStore {
     const root = this.root;
     if (!root) return;
     try {
-      this.branches = await ipc.branches(root);
+      await this.load(root, ipc.branches(root), () => this.branches, (v) => (this.branches = v));
     } catch {
       /* the sidebar list is informational; status errors are surfaced elsewhere */
     }
   }
 
-  /** `full` also reloads the stack and submodule lists, which cost several git spawns each. */
+  /**
+   * Each list appears as soon as its own command returns. `full` also reloads the stack and submodule lists,
+   * which cost several git spawns each.
+   */
   async refreshStashesAndTags(full = true) {
     const root = this.root;
     if (!root) return;
     try {
-      const cheap = Promise.all([ipc.stashes(root), ipc.tags(root), ipc.remotes(root), ipc.worktrees(root)]);
-      if (!full) {
-        [this.stashes, this.tags, this.remotes, this.worktrees] = await cheap;
-        return;
+      const jobs = [
+        this.load(root, ipc.stashes(root), () => this.stashes, (v) => (this.stashes = v)),
+        this.load(root, ipc.tags(root), () => this.tags, (v) => (this.tags = v)),
+        this.load(root, ipc.remotes(root), () => this.remotes, (v) => (this.remotes = v)),
+        this.load(root, ipc.worktrees(root), () => this.worktrees, (v) => (this.worktrees = v)),
+      ];
+      if (full) {
+        jobs.push(
+          this.load(root, ipc.stack(root), () => this.stack, (v) => (this.stack = v)),
+          this.load(root, ipc.submodules(root), () => this.submodules, (v) => (this.submodules = v)),
+        );
       }
-      [[this.stashes, this.tags, this.remotes, this.worktrees], this.stack, this.submodules] = await Promise.all([cheap, ipc.stack(root), ipc.submodules(root)]);
+      await Promise.all(jobs);
     } catch {
       /* informational lists */
     }
@@ -523,7 +573,9 @@ class RepoStore {
     const root = this.root;
     if (!root) return;
     try {
-      this.status = await ipc.getStatus(root);
+      const next = await ipc.getStatus(root);
+      if (root !== this.root) return;
+      this.status = next;
       this.statusRev++;
       void this.refreshBranches();
     } catch {
@@ -801,7 +853,8 @@ class RepoStore {
     const root = this.root;
     if (!root) return;
     const st = await this.networked('fetch', () => ipc.fetchOne(root, name));
-    if (st) {
+    if (st && root !== this.root) this.outdated.add(root);
+    else if (st) {
       this.status = st;
       this.statusRev++;
       this.historyRev++;
@@ -833,7 +886,7 @@ class RepoStore {
     const root = this.root;
     if (!root) return;
     try {
-      this.undoState = await ipc.undoState(root);
+      await this.load(root, ipc.undoState(root), () => this.undoState, (v) => (this.undoState = v));
     } catch {
       /* the buttons just stay as they were */
     }
@@ -1033,15 +1086,28 @@ class RepoStore {
     return true;
   }
 
+  /** Delete several local branches at once (cleanup). Some may go even when others fail, so reload either way. */
+  async deleteBranches(names: string[]): Promise<boolean> {
+    const root = this.root;
+    if (!root) return false;
+    const ok = await this.run(() => ipc.deleteBranches(root, names));
+    if (ok) this.notify(names.length === 1 ? `Deleted ${names[0]}` : `Deleted ${names.length} branches`);
+    else void this.refreshBranches();
+    return ok;
+  }
+
   async sync(op: 'fetch' | 'pull' | 'push', force = false, strategy: PullStrategy | null = null) {
     const root = this.root;
     if (!root) return;
     this.syncing = op;
     this.progress = null;
+    const tip = this.status?.branch.oid;
     const fn = op === 'fetch' ? () => ipc.fetch(root) : op === 'pull' ? () => ipc.pull(root, strategy) : () => ipc.push(root, force);
     try {
       if (await this.run(fn)) {
         this.historyRev++;
+        // Not when already up to date, or when another tab is on screen by now.
+        if (op === 'pull' && this.root === root && this.status?.branch.oid !== tip) this.pulledRev++;
         this.notify(op === 'fetch' ? 'Fetched' : op === 'pull' ? 'Pulled' : 'Pushed');
       } else if (op === 'pull' && !strategy && /divergent branches|not possible to fast-forward/i.test(this.error ?? '')) {
         // Local and remote both have new commits and no pull strategy is configured (or it is ff-only): ask once.
@@ -1079,15 +1145,13 @@ class RepoStore {
       const sig = () => JSON.stringify(this.branches.map((b) => [b.name, b.ahead, b.behind, b.subject]));
       const before = sig();
       const next = await ipc.autoFetch(root);
-      if (root !== this.root) return;
+      if (root !== this.root) return this.markOutdated(root);
       this.autoFetchError = null;
       // Swap in new objects only when something differs: a fresh-but-equal status or branch list would still
       // re-render the sidebar and make open diffs, the status bar and the time machine reload for nothing.
       const statusChanged = !sameJson(next, this.status);
       if (statusChanged) this.status = next;
-      const prevBranches = this.branches;
       await this.refreshBranches();
-      if (sameJson(this.branches, prevBranches)) this.branches = prevBranches;
       // Only reload the history list (and lose its scroll position) when the fetch changed something visible.
       if (sig() !== before) this.historyRev++;
       if (statusChanged) this.statusRev++;

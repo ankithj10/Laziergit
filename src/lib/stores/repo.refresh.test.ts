@@ -7,7 +7,7 @@ vi.mock('../ipc', () => {
   const quiet = () => Promise.resolve([]);
   return {
     errorMessage: (e: unknown) => String(e),
-    ipc: new Proxy({ getStatus: () => Promise.resolve(status(oid)) } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? quiet }),
+    ipc: new Proxy({ getStatus: () => Promise.resolve(status(oid)), pull: () => Promise.resolve(status(oid)) } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? quiet }),
   };
 });
 
@@ -40,5 +40,14 @@ describe('repo.refreshFor', () => {
     expect(repo.status?.branch.oid).toBe('2');
     expect(repo.statusRev).toBe(statusRev + 1);
     expect(repo.historyRev).toBe(historyRev + 1);
+  });
+});
+
+describe('repo.sync pull', () => {
+  it.each([['2', 1], ['1', 0]])('signals History only when the tip moves (to %s)', async (tip, bumps) => {
+    const { pulledRev } = repo;
+    oid = tip;
+    await repo.sync('pull');
+    expect(repo.pulledRev).toBe(pulledRev + bumps);
   });
 });

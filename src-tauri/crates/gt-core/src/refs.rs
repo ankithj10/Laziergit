@@ -16,6 +16,22 @@ pub struct BranchEntry {
     pub subject: String,
 }
 
+/// A local branch with no counterpart on any remote, offered for cleanup.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct OrphanBranch {
+    pub name: String,
+    /// Tip commit id, so a deleted branch can be recreated.
+    pub oid: String,
+    /// Had an upstream that no longer exists; otherwise it was never pushed.
+    pub gone: bool,
+    /// Commits on this branch that no remote-tracking branch contains.
+    pub unpushed: u32,
+    pub subject: String,
+    /// Commit time of the tip, seconds since the Unix epoch.
+    pub time: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
 pub struct CommitEntry {

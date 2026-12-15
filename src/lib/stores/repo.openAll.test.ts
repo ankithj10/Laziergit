@@ -64,3 +64,15 @@ describe('repo.activate', () => {
     expect(repo.tabs).toEqual(['/a', '/b']);
   });
 });
+
+describe('moveTab', () => {
+  it('reorders open tabs and ignores unknown ones', () => {
+    repo.tabs = ['/a', '/b', '/c'];
+    repo.moveTab('/a', 2);
+    expect(repo.tabs).toEqual(['/b', '/c', '/a']);
+    repo.moveTab('/a', 0);
+    expect(repo.tabs).toEqual(['/a', '/b', '/c']);
+    repo.moveTab('/x', 0);
+    expect(repo.tabs).toEqual(['/a', '/b', '/c']);
+  });
+});

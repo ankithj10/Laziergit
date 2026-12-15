@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 /// Overrides the data folder (useful for tests and for keeping the executable on a read-only share).
 const ENV_DATA_DIR: &str = "LAZIER_GIT_DATA_DIR";
@@ -89,6 +89,13 @@ fn save(w: &WebviewWindow, dir: &Path) {
     };
     if let Ok(json) = serde_json::to_string(&state) {
         let _ = std::fs::write(dir.join(WINDOW_FILE), json);
+    }
+}
+
+/// Save the main window's geometry when the app exits without the window being closed.
+pub fn save_main_window(app: &AppHandle, dir: &Path) {
+    if let Some(w) = app.get_webview_window("main") {
+        save(&w, dir);
     }
 }
 

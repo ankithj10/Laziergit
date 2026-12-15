@@ -33,7 +33,18 @@
   /** Flat lists (already ordered by activity); a single unnamed group keeps the row markup below unchanged. */
   const localGroups = $derived<[string, BranchEntry[]][]>([['', cap(local, 'local')]]);
   /** Remote branches group by remote (`origin`), keeping their own folders in the label. */
-  const remoteGroups = $derived<[string, BranchEntry[]][]>(remote.length ? [['', cap(remote, 'remote')]] : []);
+  const remoteGroups = $derived.by<[string, BranchEntry[]][]>(() => {
+    // Longest name first: a remote may itself contain a slash.
+    const names = repo.remotes.map((r) => r.name).sort((a, b) => b.length - a.length);
+    const groups = new Map<string, BranchEntry[]>();
+    for (const b of cap(remote, 'remote')) {
+      const k = names.find((n) => b.name.startsWith(`${n}/`)) ?? b.name.split('/')[0];
+      const list = groups.get(k);
+      if (list) list.push(b);
+      else groups.set(k, [b]);
+    }
+    return [...groups].sort(([a], [b]) => a.localeCompare(b));
+  });
   /** Rows drawn per list. Repositories with thousands of branches or tags would otherwise put every row in the DOM. */
   const ROW_LIMIT = 300;
   let showAll = $state({ local: false, remote: false, tags: false });
@@ -193,13 +204,13 @@
     };
   }
 
-  function remoteBranchRow(b: BranchEntry, depth: number): Row {
+  function remoteBranchRow(b: BranchEntry, remoteName: string): Row {
     return {
       icon: 'cloud',
       label: b.name,
-      show: depth ? b.name.slice(b.name.indexOf('/') + 1) : b.name,
+      show: b.name.slice(remoteName.length + 1),
       ref: true,
-      depth,
+      depth: 1,
       title: `${b.name} — ${t('sb.checkoutRemote')}`,
       primary: () => repo.checkout(b.name, true),
       select: () => viewHistory(b.name),
@@ -333,9 +344,20 @@
     else r.select?.();
   }
 
-  /** Visible branch rows, top to bottom (collapsed folders / sections and the filter are already reflected in the DOM). */
-  function branchButtons(): HTMLButtonElement[] {
-    return [...scrollEl!.querySelectorAll<HTMLButtonElement>('button.item[data-branch]')]
+  /** The row that has focus, if any: a branch, stash, tag and so on. */
+  function focusedRow(): HTMLButtonElement | undefined {
+    const el = document.activeElement;
+    return el instanceof HTMLButtonElement && el.matches('.item') && scrollEl?.contains(el) ? el : undefined;
+  }
+
+  /**
+   * The rows the cursor moves over, top to bottom: every branch from a branch row, otherwise the rows of the
+   * focused row's section. Collapsed folders / sections and the filter are already reflected in the DOM.
+   */
+  function rowButtons(): HTMLButtonElement[] {
+    const row = focusedRow();
+    const within = row?.dataset.branch ? scrollEl! : row?.closest('details');
+    return [...(within?.querySelectorAll<HTMLButtonElement>(row?.dataset.branch ? 'button.item[data-branch]' : 'button.item') ?? [])]
       .filter((el) => el.getClientRects().length > 0 && !el.disabled)
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
   }
@@ -347,9 +369,9 @@
     return name ? repo.branches.find((b) => b.name === name) : undefined;
   }
 
-  /** Select the row `to` picks from the visible list; selecting shows that branch's history, as a click does. */
-  function moveBranch(to: (list: HTMLButtonElement[], i: number) => HTMLButtonElement | undefined) {
-    const list = branchButtons();
+  /** Select the row `to` picks from the visible list; on a branch that shows its history, as a click does. */
+  function moveRow(to: (list: HTMLButtonElement[], i: number) => HTMLButtonElement | undefined) {
+    const list = rowButtons();
     const next = to(list, list.indexOf(document.activeElement as HTMLButtonElement));
     if (!next) return;
     next.focus();
@@ -374,12 +396,15 @@
       },
     });
 
+  const move = (id: string, title: string, keys: string[], to: Parameters<typeof moveRow>[0]) =>
+    registerAction({ id: `branches.${id}`, title: `Branches: ${title}`, keys, context: 'branches', hidden: true, enabled: () => !!focusedRow(), run: () => moveRow(to) });
+
   onMount(() => {
     const offs = [
-      branchAction('next', 'select next branch', ['arrowdown', 'j'], () => moveBranch((l, i) => l[i + 1]), { hidden: true }),
-      branchAction('prev', 'select previous branch', ['arrowup', 'k'], () => moveBranch((l, i) => l[i - 1]), { hidden: true }),
-      branchAction('first', 'select first branch', ['home'], () => moveBranch((l) => l[0]), { hidden: true }),
-      branchAction('last', 'select last branch', ['end'], () => moveBranch((l) => l[l.length - 1]), { hidden: true }),
+      move('next', 'select next row', ['arrowdown', 'j'], (l, i) => l[i + 1]),
+      move('prev', 'select previous row', ['arrowup', 'k'], (l, i) => l[i - 1]),
+      move('first', 'select first row', ['home'], (l) => l[0]),
+      move('last', 'select last row', ['end'], (l) => l[l.length - 1]),
       branchAction('checkout', 'check out the selected branch', ['space'], (b) => repo.checkout(b.name, b.remote), { hint: 'checkout', notCurrent: true }),
       registerAction({ id: 'branches.previous', title: 'Branches: switch to the previous branch', keys: ['-'], context: 'branches', hint: 'previous', enabled: () => !!repo.root, run: () => repo.checkoutPrevious() }),
       branchAction('new', 'new branch', ['n'], () => layout.requestNewBranch(), { hint: 'new' }),
@@ -443,7 +468,10 @@
 
 <aside class="side" aria-label={t('sb.nav')}>
   {#if repo.status}
-    <label class="field sfilter"><Icon name="search" size={14} /><input data-filter bind:value={filter} onkeydown={(e) => { if (e.key === 'Escape') { filter = ''; e.currentTarget.blur(); } }} placeholder={t('sb.filter')} aria-label={t('sb.filter.aria')} /><kbd>/</kbd></label>
+    <div class="filterrow">
+      <label class="field sfilter"><Icon name="search" size={14} /><input data-filter bind:value={filter} onkeydown={(e) => { if (e.key === 'Escape') { filter = ''; e.currentTarget.blur(); } }} placeholder={t('sb.filter')} aria-label={t('sb.filter.aria')} /><kbd>/</kbd></label>
+      {#if tab === 'local'}<button class="ib broom" aria-label={t('clean.action')} title={t('clean.action')} onclick={() => (layout.dialog = 'cleanup')}><Icon name="broom" size={17} /></button>{/if}
+    </div>
     <div class="cmdrow"><CustomMenu context="branches" selection={{ branch: head ?? undefined }} /></div>
   {/if}
   {#if repo.status}
@@ -454,9 +482,9 @@
     </div>
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="scroll" bind:this={scrollEl}>
+  <div class="scroll" data-ctx="branches" bind:this={scrollEl}>
 
-  <details open data-sec="branches" data-ctx="branches" hidden={tab !== 'local'}>
+  <details open data-sec="branches" hidden={tab !== 'local'}>
     {@render summary(t('sb.branches'), local.length, repo.status ? () => layout.requestNewBranch() : undefined)}
     {#if !repo.status}
       <div class="srow empty">{t('sb.noRepo')}</div>
@@ -480,12 +508,12 @@
     {/if}
   </details>
 
-  <details open data-sec="remotes" data-ctx="branches" hidden={tab !== 'remote'}>
+  <details open data-sec="remotes" hidden={tab !== 'remote'}>
     {@render summary(t('sb.remotes'), repo.remotes.length, repo.status ? () => (layout.dialog = 'remote') : undefined)}
     {#each remoteGroups as [k, list] (k)}
-      {#if k}{@render folder(k, list.length, false)}{/if}
-      {#if !k || isOpen(k)}
-        {#each list as b (b.name)}{@render row(remoteBranchRow(b, k ? 1 : 0))}{/each}
+      {@render folder(k, list.length, false)}
+      {#if isOpen(k)}
+        {#each list as b (b.name)}{@render row(remoteBranchRow(b, k))}{/each}
       {/if}
     {:else}
       <div class="srow empty">{t('sb.noRemoteBranches')}</div>
@@ -673,7 +701,9 @@
 <style>
   .side { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; background: var(--panel); min-height: 0; }
   .scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding-bottom: 12px; }
-  .sfilter { margin: 10px 12px 6px; flex: none; }
+  .filterrow { display: flex; gap: 6px; margin: 10px 12px 6px; flex: none; }
+  .sfilter { flex: 1; min-width: 0; }
+  .broom { border: 1px solid var(--line2); }
   .sfilter kbd { margin-left: auto; }
   .cmdrow { padding: 0 12px 6px; }
   .cmdrow:empty { display: none; }

@@ -11,6 +11,7 @@
   import { ipc } from '../lib/ipc';
   import { repo } from '../lib/stores/repo.svelte';
   import { environments } from '../lib/stores/environments.svelte';
+  import { update } from '../lib/stores/update.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import type { IconName } from '../lib/ui/icons';
 
@@ -33,6 +34,10 @@
   onMount(() => {
     void integrations.loadEditors();
     void integrations.loadCommandsPath();
+    if (update.reveal) {
+      update.reveal = false;
+      goTo('updates');
+    }
   });
 
   /** Colour shown in a picker: the override, else what the active theme currently uses. */
@@ -188,7 +193,7 @@
   onDestroy(stop);
 
   // ---- navigation rail ----
-  type NavId = 'appearance' | 'colors' | 'diffs' | 'integrations' | 'envs' | 'files' | 'keys';
+  type NavId = 'appearance' | 'colors' | 'diffs' | 'integrations' | 'envs' | 'files' | 'keys' | 'updates';
   const nav: { id: NavId; label: string; icon: IconName }[] = [
     { id: 'appearance', label: t('settings.appearance'), icon: 'sliders' },
     { id: 'colors', label: t('settings.colors'), icon: 'pencil' },
@@ -197,6 +202,7 @@
     { id: 'envs', label: t('env.title'), icon: 'box' },
     { id: 'files', label: 'Config files', icon: 'folder' },
     { id: 'keys', label: t('settings.shortcuts'), icon: 'terminal' },
+    { id: 'updates', label: t('update.title'), icon: 'refresh' },
   ];
   let main = $state<HTMLElement>();
   let current = $state<NavId>('appearance');
@@ -512,6 +518,31 @@
                 <li class="empty">No matching action</li>
               {/each}
             </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="s-updates" aria-labelledby="h-updates">
+        <h3 id="h-updates">{t('update.title')}</h3>
+        <div class="card">
+          <div class="set stack">
+            <div class="t">{t('update.version', { version: __APP_VERSION__ })}</div>
+            <p class="d">{t('update.note')}</p>
+            {#if update.info}
+              <p class="d" role="status">
+                {update.info.available ? t('update.available', { version: update.info.latest }) : t('update.current')}
+                {#if update.info.available && !update.info.can_install}{t('update.manual')}{/if}
+              </p>
+            {/if}
+            {#if update.installing}<p class="d" role="status">{t('update.installing')}</p>{/if}
+            {#if update.error}<p class="d err" role="alert">{update.error}</p>{/if}
+            <div class="tools">
+              <button class="btn" disabled={update.checking || update.installing} onclick={() => update.check()}>{update.checking ? t('update.checking') : t('update.action')}</button>
+              {#if update.info?.available && update.info.can_install}
+                <button class="btn pri" disabled={update.installing || repo.busy || !!repo.syncing} title={repo.busy || repo.syncing ? t('update.busy') : undefined} onclick={() => update.install()}>{t('update.install', { version: update.info.latest })}</button>
+              {/if}
+              <button class="btn ghost" onclick={() => update.openReleases()}>{t('update.notes')}</button>
+            </div>
           </div>
         </div>
       </section>

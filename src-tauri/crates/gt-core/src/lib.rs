@@ -14,11 +14,11 @@ pub use diff::{DiffLine, DiffOptions, DiffSpec, FileDiff, Hunk, HunkSelection, L
 pub use error::{AppError, AppResult};
 pub use integrations::{
     BlobDiff, CommandContext, CommandOutput, CommandPrompt, CommandResult, CommandSet, CustomCommand, EditorPreset,
-    HostingInfo, PrState, Selection,
+    HostingInfo, PrState, Selection, UpdateInfo,
 };
 pub use refs::{
-    BisectMark, BisectState, BlameLine, BranchEntry, CommitEntry, CommitFile, Comparison, ReflogEntry, RemoteEntry,
-    RemoteTag, StackBranch, StashEntry, Submodule, TagEntry, TodoAction, TodoItem, UndoState, Worktree,
+    BisectMark, BisectState, BlameLine, BranchEntry, CommitEntry, CommitFile, Comparison, OrphanBranch, ReflogEntry,
+    RemoteEntry, RemoteTag, StackBranch, StashEntry, Submodule, TagEntry, TodoAction, TodoItem, UndoState, Worktree,
 };
 pub use status::{
     AuthPrompt, BranchInfo, ChangeKind, ChangeScope, CommandRecord, OpProgress, RepoChanged, RepoStatus, StatusEntry,

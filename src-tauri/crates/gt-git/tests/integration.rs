@@ -872,3 +872,45 @@ fn history_hides_backup_refs_and_stash_commits_but_keeps_branches_and_detached_h
         .collect();
     assert!(subjects.contains(&"detached work".to_string()), "{subjects:?}");
 }
+
+#[test]
+fn orphan_branches_are_those_no_remote_has() {
+    let f = Fixture::new();
+    f.commit_file("a.txt", "1", "init");
+    let bare = Fixture::new();
+    bare.git(&["config", "core.bare", "true"]);
+    f.git(&["remote", "add", "origin", &bare.path().display().to_string()]);
+    let repo = open(&f);
+    f.git(&["push", "-u", "origin", "main"]);
+
+    // Pushed (with and without tracking), deleted on the remote, never pushed, and checked out elsewhere.
+    f.git(&["branch", "pushed"]);
+    f.git(&["push", "origin", "pushed"]);
+    f.git(&["branch", "merged-gone"]);
+    f.git(&["push", "-u", "origin", "merged-gone"]);
+    f.git(&["push", "origin", "--delete", "merged-gone"]);
+    f.git(&["switch", "-c", "feature/local"]);
+    f.commit_file("b.txt", "2", "local work");
+    f.git(&["switch", "main"]);
+    let wt = f.path().with_extension("wt");
+    f.git(&["worktree", "add", "-b", "elsewhere", &wt.display().to_string()]);
+
+    let mut found = repo.orphan_branches().unwrap();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    let summary: Vec<_> = found.iter().map(|b| (b.name.as_str(), b.gone, b.unpushed)).collect();
+    assert_eq!(summary, [("feature/local", false, 1), ("merged-gone", true, 0)]);
+
+    repo.delete_branches(&["feature/local".into(), "merged-gone".into()])
+        .unwrap();
+    assert!(repo.orphan_branches().unwrap().is_empty());
+    assert!(repo.delete_branches(&["--all".into()]).is_err());
+    let _ = std::fs::remove_dir_all(&wt);
+}
+
+#[test]
+fn orphan_branches_need_a_remote() {
+    let f = Fixture::new();
+    f.commit_file("a.txt", "1", "init");
+    f.git(&["branch", "other"]);
+    assert!(open(&f).orphan_branches().unwrap().is_empty());
+}

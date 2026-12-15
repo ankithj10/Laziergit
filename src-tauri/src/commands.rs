@@ -5,12 +5,13 @@ use crate::state::{AppState, RepoHandle};
 use gt_core::{
     AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
     CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
-    HunkSelection, OpProgress, PrState, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection,
-    StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, Worktree,
+    HunkSelection, OpProgress, OrphanBranch, PrState, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution,
+    Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, UpdateInfo, Worktree,
 };
 use gt_git::OpControl;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
@@ -242,6 +243,23 @@ pub async fn delete_branch(
     let handle = state.get(&root)?;
     mutate(handle, move |h| {
         h.repo.delete_branch(&name, force)?;
+        h.repo.status()
+    })
+    .await
+}
+
+/// Local branches that exist on no remote, for the cleanup dialog.
+#[tauri::command]
+pub async fn list_orphan_branches(state: State<'_, AppState>, root: String) -> AppResult<Vec<OrphanBranch>> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.orphan_branches()).await
+}
+
+#[tauri::command]
+pub async fn delete_branches(state: State<'_, AppState>, root: String, names: Vec<String>) -> AppResult<RepoStatus> {
+    let handle = state.get(&root)?;
+    mutate(handle, move |h| {
+        h.repo.delete_branches(&names)?;
         h.repo.status()
     })
     .await
@@ -1536,4 +1554,45 @@ pub async fn run_custom_command(
         h.repo.run_custom(&user, &trust, &source, &id, &selection, &answers)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn check_update(app: tauri::AppHandle) -> AppResult<UpdateInfo> {
+    let current = app.package_info().version.to_string();
+    blocking(move || crate::update::check(&current)).await
+}
+
+/// Replace the executable with the release the user agreed to, then start it and exit this one.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle, version: String) -> AppResult<()> {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return Err(AppError::InvalidArgument("an update is already being installed".into()));
+    }
+    let current = app.package_info().version.to_string();
+    let dir = data_dir(&app);
+    let data = dir.clone();
+    let result = blocking(move || {
+        // Read before the swap, which renames the running file out of the way.
+        let exe = std::env::current_exe().map_err(|e| AppError::Unknown(format!("cannot locate the app: {e}")))?;
+        crate::update::install(&current, &version, &data, &exe)?;
+        Ok(exe)
+    })
+    .await;
+    RUNNING.store(false, Ordering::SeqCst);
+    let exe = result?;
+    crate::portable::save_main_window(&app, &dir);
+    std::process::Command::new(exe)
+        .spawn()
+        .map_err(|e| AppError::Unknown(format!("updated, but could not restart ({e}). Start the app again.")))?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_releases_page() -> AppResult<()> {
+    gt_git::hosting::open_url(&format!(
+        "https://github.com/{}/releases/latest",
+        gt_core::brand::RELEASE_REPO
+    ))
 }

@@ -13,6 +13,7 @@ export const ICONS = {
   rebase: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 17V10a4 4 0 0 1 4-4h5"/><path d="m13 3 3 3-3 3"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+  broom: '<g transform="translate(2 -2) rotate(45 12 12)"><path d="M12 2v8"/><path d="M8 14v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3"/><path d="M8 14h8l2 8H6z"/><path d="M10 22v-3.5M14 22v-3.5"/></g>',
   check: '<path d="m5 12 5 5 9-10"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   cherry: '<circle cx="7" cy="17" r="3"/><circle cx="17" cy="16" r="3"/><path d="M7 14c1-5 4-8 10-10"/><path d="M17 13c-1.5-3-1.5-6 0-9"/>',

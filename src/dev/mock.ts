@@ -100,6 +100,13 @@ export function install() {
           return status(root);
         case 'list_branches':
           return root === ROOTS[0] ? BRANCHES : BRANCHES.filter((b) => b.name === 'main' || b.remote).map((b) => ({ ...b, current: b.name === 'main' }));
+        case 'list_orphan_branches':
+          return [
+            { name: 'feature/settings-sync', oid: LOG[2].oid, gone: true, unpushed: 0, subject: 'feat: settings sync', time: NOW - 30 * H },
+            { name: 'feature/GIT-511-blame-gutter-hover-cards', oid: LOG[3].oid, gone: false, unpushed: 4, subject: 'feat: blame gutter', time: NOW - 52 * H },
+            { name: 'ui/command-palette', oid: LOG[6].oid, gone: false, unpushed: 1, subject: LOG[6].subject, time: NOW - 200 * H },
+            { name: 'develop', oid: LOG[5].oid, gone: false, unpushed: 0, subject: 'chore: sync develop', time: NOW - 900 * H },
+          ];
         case 'log_page': {
           const q = ((a.search as string) ?? '').toLowerCase();
           // The mock has one linear history, so a branch filter shows the same commits.
@@ -134,6 +141,8 @@ export function install() {
           return { values: {}, sources: [], errors: [] };
         case 'list_custom_commands':
           return { user: [], repo: [], has_repo_file: false, repo_trusted: false, repo_digest: '', disabled_by_policy: false, errors: [] };
+        case 'check_update':
+          return { current: '0.1.2', latest: '0.2.0', available: true, can_install: true };
         case 'hosting_info':
           return { provider: 'github', remote: 'origin', repo_url: 'https://github.com/ankith/lazier-git', prs_url: '', pr_create_url: '', branch_url: '' };
         case 'get_reflog':
@@ -167,6 +176,7 @@ export async function openDemo() {
     rowmenu: () => document.querySelectorAll('.cr')[2]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 620, clientY: 260 })),
     branchmenu: () => click('.srow:not(.fold) .more', 4),
     switcher: () => click('.branchbtn'),
+    cleanup: () => click('.side .broom'),
     side: () => click('.sidetog'),
     more: () => click('.tb-more'),
     file: () => click('.f .nm'),

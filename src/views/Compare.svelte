@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { errorMessage, ipc, type CommitEntry } from '../lib/ipc';
+  import { registerAction } from '../lib/keymap/actions.svelte';
   import { repo } from '../lib/stores/repo.svelte';
   import { shortDate } from '../lib/time';
   import DiffView from '../lib/ui/DiffView.svelte';
@@ -43,6 +44,28 @@
   });
 
   const result = $derived(repo.comparison);
+  let listEl: HTMLElement | undefined = $state();
+
+  async function pick(to: (i: number) => number) {
+    const files = result?.files ?? [];
+    const next = files[Math.max(0, Math.min(files.length - 1, to(files.findIndex((f) => f.path === filePath))))];
+    if (!next) return;
+    filePath = next.path;
+    await tick();
+    listEl?.querySelector<HTMLElement>('.f.sel')?.focus();
+  }
+
+  onMount(() => {
+    const move = (id: string, title: string, keys: string[], to: (i: number) => number) =>
+      registerAction({ id: `compare.${id}`, title: `Compare: ${title}`, keys, context: 'compare', hidden: true, enabled: () => !!result?.files.length, run: () => pick(to) });
+    const offs = [
+      move('next', 'select next file', ['arrowdown', 'j'], (i) => i + 1),
+      move('prev', 'select previous file', ['arrowup', 'k'], (i) => i - 1),
+      move('first', 'select first file', ['home'], () => 0),
+      move('last', 'select last file', ['end'], () => Number.MAX_SAFE_INTEGER),
+    ];
+    return () => offs.forEach((o) => o());
+  });
   const label = (c: CommitEntry) => `${c.oid.slice(0, 7)} · ${c.author} · ${shortDate(c.time)}`;
 </script>
 
@@ -53,7 +76,7 @@
 <div class="cmp">
   <div class="files" aria-label="Files that differ">
     <div class="fh"><span>Files that differ</span><span>{result?.files.length ?? ''}</span></div>
-    <div class="list">
+    <div class="list" data-ctx="compare" bind:this={listEl}>
       {#if repo.compareError}
         <div class="note err">{repo.compareError}</div>
       {:else if result}

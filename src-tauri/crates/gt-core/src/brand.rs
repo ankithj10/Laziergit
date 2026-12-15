@@ -2,6 +2,8 @@
 //! (implementation plan section 3.1). "LazierGit" is the product name.
 
 pub const DISPLAY_NAME: &str = "LazierGit";
+/// GitHub `owner/name` that releases are published to; the updater reads them from here.
+pub const RELEASE_REPO: &str = "ankithj10/Laziergit";
 pub const CONFIG_FILE: &str = "lazier-git.toml";
 pub const REPO_CONFIG_FILE: &str = ".lazier-git.toml";
 pub const BACKUP_REF_NAMESPACE: &str = "refs/lazier-git/backup/";

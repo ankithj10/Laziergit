@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { flip } from 'svelte/animate';
   import { t } from '../i18n';
   import { settings } from '../settings/settings.svelte';
   import { integrations } from '../stores/integrations.svelte';
@@ -37,6 +38,38 @@
   const branchLabel = $derived(b ? (b.head ?? `${t('top.detached')} ${b.oid?.slice(0, 7) ?? ''}`.trim()) : '');
   const pr = $derived(integrations.pr && integrations.pr.branch === b?.head ? integrations.pr.prs?.[0] : undefined);
 
+  /** Root of the tab being dragged to a new position, once the pointer has moved far enough to mean it. */
+  let dragging = $state<string | null>(null);
+  let strip: HTMLElement;
+
+  // Pointer events, not HTML drag-and-drop: Tauri's file-drop handler swallows the latter on Windows.
+  // Listeners sit on the window because reordering moves the tab in the DOM, which drops pointer capture.
+  function startTabDrag(e: PointerEvent, root: string) {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const move = (ev: PointerEvent) => {
+      if (!(ev.buttons & 1)) return stop();
+      if (!dragging) {
+        if (Math.abs(ev.clientX - startX) < 5) return;
+        dragging = root;
+        void repo.activate(root);
+      }
+      // Layout offsets rather than client rects, so a tab still sliding into place does not count as there.
+      const x = ev.clientX - strip.getBoundingClientRect().left;
+      const tabs = [...strip.querySelectorAll<HTMLElement>('.rt')];
+      repo.moveTab(root, tabs.filter((el, i) => repo.tabs[i] !== root && el.offsetLeft + el.offsetWidth / 2 < x).length);
+    };
+    const stop = () => {
+      dragging = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
+
   function branchMenu(e: MouseEvent) {
     const local = repo.branches.filter((x) => !x.remote);
     const remote = repo.branches.filter((x) => x.remote);
@@ -55,7 +88,7 @@
   function reposMenu(e: MouseEvent) {
     menu.toggle({
       at: e.currentTarget as HTMLElement,
-      width: 340,
+      grow: true,
       items: [
         { header: t('top.repos') },
         ...(repo.tabs.length
@@ -137,11 +170,11 @@
       <svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="6" cy="22" r="3" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="6" r="3" fill="var(--amber)"/><circle cx="22" cy="22" r="3" stroke="currentColor" stroke-width="2"/><path d="M6 19V13Q6 8 11 8H19M6 13Q6 22 14 22H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <div class="rtabs" role="tablist" aria-label={t('top.repos')}>
+    <div class="rtabs" class:sorting={!!dragging} role="tablist" aria-label={t('top.repos')} bind:this={strip}>
       {#each repo.tabs as root (root)}
         {@const on = root === repo.root}
-        <div class="rt" class:on role="presentation">
-          <button role="tab" aria-selected={on} title={root} onclick={() => repo.activate(root)}>
+        <div class="rt" class:on role="presentation" animate:flip={{ duration: 150 }}>
+          <button role="tab" aria-selected={on} title={root} onclick={() => repo.activate(root)} onpointerdown={(e) => startTabDrag(e, root)}>
             <span class="nm">{label(root)}</span>
           </button>
           <button class="x" aria-label={t('top.closeTab', { name: label(root) })} title={t('top.closeTab', { name: label(root) })} onclick={() => repo.closeTab(root)}><Icon name="x" size={12} /></button>
@@ -226,11 +259,12 @@
   .brand svg { width: 20px; height: 20px; }
   .brandbtn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 8px; color: inherit; }
   .brandbtn:hover { background: var(--hover); }
-  .rtabs { display: flex; align-items: flex-end; gap: 2px; height: 100%; min-width: 0; overflow: hidden; padding: 0 1px; /* room for the active tab's 1px outline, which overflow would otherwise clip */ }
+  .rtabs { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 100%; min-width: 0; overflow: hidden; padding: 0 1px; /* room for the active tab's 1px outline, which overflow would otherwise clip */ }
   .rt { display: flex; align-items: center; width: 190px; min-width: 70px; flex: 0 1 auto; height: 31px; border-radius: 8px 8px 0 0; color: var(--faint); }
   .rt:hover { color: var(--dim); background: var(--hover); }
   .rt.on { background: var(--bg2); color: var(--ink); box-shadow: 0 0 0 1px var(--line); clip-path: inset(-1px -1px 0 -1px); }
   .rt > button[role=tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 4px 0 12px; font-weight: 500; }
+  .sorting, .sorting button { cursor: grabbing; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .x { width: 20px; height: 20px; padding: 0; margin-right: 6px; border-radius: 4px; display: grid; place-items: center; color: var(--faint); opacity: 0; flex: none; }
   .rt:hover .x, .rt.on .x, .x:focus-visible { opacity: 1; }
@@ -247,7 +281,7 @@
   .toolbar { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 10px 0 14px; background: var(--bg2); border-block: 1px solid var(--line); min-width: 0; }
   .sp { flex: 1; }
   .repo-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
-  .branchbtn { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 9px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); min-width: 150px; max-width: 340px; flex: 0 1 auto; font: 500 12px var(--mono); }
+  .branchbtn { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 9px; border-radius: 8px; border: 1px solid var(--line2); background: var(--panel); min-width: 150px; max-width: 520px; flex: 0 1 auto; font: 500 12px var(--mono); }
   .branchbtn:hover { border-color: var(--line3); background: var(--panel2); }
   .branchbtn > :global(.ic:first-child) { color: var(--amber); }
   .branchbtn :global(.chev) { color: var(--faint); margin-left: auto; }

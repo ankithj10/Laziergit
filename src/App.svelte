@@ -7,11 +7,13 @@
   import { historyCache } from './lib/stores/historyCache';
   import { ipc } from './lib/ipc';
   import { contextOf, dispatchKey, keymap, registerAction, trackFocus } from './lib/keymap/actions.svelte';
+  import { focusList, leaveFilter, navigate, trackNavigation } from './lib/keymap/navigate';
   import { settings } from './lib/settings/settings.svelte';
   import { auth } from './lib/stores/auth.svelte';
   import { confirmDialog } from './lib/stores/confirm.svelte';
   import { repo } from './lib/stores/repo.svelte';
   import { shell } from './lib/stores/shell.svelte';
+  import { update } from './lib/stores/update.svelte';
   import Changes from './views/Changes.svelte';
   import AuthPrompt from './lib/ui/AuthPrompt.svelte';
   import Confirm from './lib/ui/Confirm.svelte';
@@ -28,6 +30,7 @@
   import NewTag from './lib/ui/NewTag.svelte';
   import NewRemote from './lib/ui/NewRemote.svelte';
   import NewStash from './lib/ui/NewStash.svelte';
+  import BranchCleanup from './lib/ui/BranchCleanup.svelte';
   import MenuHost from './lib/ui/MenuHost.svelte';
   import Sidebar from './lib/ui/Sidebar.svelte';
   import { layout } from './lib/stores/layout.svelte';
@@ -168,12 +171,6 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     return () => offs.forEach((o) => o());
   });
 
-  /** Move focus to the first element matching `selector`. */
-  async function focusPanel(selector: string) {
-    await tick();
-    document.querySelector<HTMLElement>(selector)?.focus();
-  }
-
   function cycleTab(step: number) {
     const i = repo.tabs.indexOf(repo.root ?? '');
     const n = repo.tabs.length;
@@ -185,6 +182,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     const offs = [
       registerAction({ id: 'palette.open', title: 'Open command palette', keys: ['ctrl+k', '?'], run: () => { paletteOpen = true; } }),
       registerAction({ id: 'settings.open', title: 'Open settings', keys: ['ctrl+,'], run: () => { settings.open = !settings.open; } }),
+      registerAction({ id: 'update.check', title: t('update.action'), keys: [], run: () => { if (settings.open) document.getElementById('s-updates')?.scrollIntoView({ block: 'start' }); else { update.reveal = true; settings.open = true; } void update.check(); } }),
       registerAction({ id: 'repo.open', title: 'Open repository…', keys: ['ctrl+o'], run: () => repo.pickAndOpen() }),
       registerAction({ id: 'env.new', title: t('env.new'), keys: [], run: () => environments.startNew() }),
       registerAction({ id: 'env.saveTabs', title: t('env.saveTabs'), keys: [], enabled: () => repo.tabs.length > 0, run: () => environments.startNew(repo.tabs) }),
@@ -197,9 +195,9 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       registerAction({ id: 'side.toggle', title: 'Show or hide the branches drawer (narrow windows)', keys: ['ctrl+b'], enabled: () => layout.narrow && wsOn, run: () => layout.toggleSide() }),
       registerAction({ id: 'log.toggle', title: 'Toggle command log', keys: ['ctrl+j', '@'], run: () => settings.update({ showCommandLog: !settings.data.showCommandLog }) }),
       registerAction({ id: 'shell.toggle', title: 'Show or hide the command prompt', keys: ['ctrl+`'], enabled: () => !!repo.root, run: () => shell.toggle() }),
-      registerAction({ id: 'focus.files', title: 'Focus the changed files', keys: ['2'], enabled: () => !!repo.root && !settings.open, run: () => focusPanel('[data-ctx="files"] .f.sel .nm, [data-ctx="files"] .nm') }),
-      registerAction({ id: 'focus.branches', title: 'Focus the branch list', keys: ['3'], enabled: () => !!repo.root && !settings.open, run: () => focusPanel('[data-sec="branches"] .srow.sel button.item, [data-sec="branches"] .srow.cur button.item, [data-sec="branches"] button.item[data-branch]') }),
-      registerAction({ id: 'focus.commits', title: 'Focus the commit list', keys: ['4'], enabled: () => !!repo.root && !settings.open, run: () => focusPanel('[data-ctx="commits"] .cr.sel, [data-ctx="commits"] .cr, [data-ctx="commits"]') }),
+      registerAction({ id: 'focus.files', title: 'Focus the changed files', keys: ['2'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('files'); } }),
+      registerAction({ id: 'focus.branches', title: 'Focus the branch list', keys: ['3'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('branches'); } }),
+      registerAction({ id: 'focus.commits', title: 'Focus the commit list', keys: ['4'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('commits'); } }),
       registerAction({
         id: 'filter.focus',
         title: 'Filter the current list',
@@ -278,6 +276,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       registerAction({ id: 'op.cancel', title: 'Cancel running fetch/pull/push', keys: ['ctrl+.'], enabled: () => !!repo.syncing, run: () => repo.cancelSync() }),
       registerAction({ id: 'fetch.auto', title: 'Toggle background fetch', keys: [], enabled: () => !settings.locked('autoFetch'), run: () => { const on = !settings.data.autoFetch; settings.update({ autoFetch: on }); repo.notify(on ? 'Background fetch on' : 'Background fetch off'); } }),
       registerAction({ id: 'branch.previous', title: 'Switch to the previous branch', keys: [], enabled: () => !!repo.root, run: () => repo.checkoutPrevious() }),
+      registerAction({ id: 'branch.cleanup', title: t('clean.action'), keys: [], enabled: () => !!repo.root, run: () => { layout.dialog = 'cleanup'; } }),
       registerAction({ id: 'remote.fetch', title: 'Fetch all remotes', keys: ['ctrl+shift+f'], enabled: () => !!repo.root, run: () => repo.sync('fetch') }),
       registerAction({ id: 'remote.pull', title: 'Pull', keys: ['ctrl+shift+l', 'p'], enabled: () => !!repo.status?.branch.upstream, run: () => repo.sync('pull') }),
       registerAction({ id: 'remote.push', title: 'Push', keys: ['ctrl+shift+p', 'P'], enabled: () => !!repo.root, run: () => repo.sync('push') }),
@@ -313,6 +312,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     const track =(p: Promise<() => void>) => void p.then((u) => unlisteners.push(u));
     track(ipc.onRepoChanged((e) => {
       if (e.root === repo.root) void repo.refreshFor(e.scopes);
+      else if (!e.scopes.length || e.scopes.includes('refs') || e.scopes.includes('stash')) repo.markOutdated(e.root);
     }));
     track(ipc.onProgress((e) => {
       if (e.root === repo.root) repo.progress = e.line;
@@ -322,10 +322,11 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement;
+      if (typing && leaveFilter(e)) return;
       // Plain-letter shortcuts must not fire while typing; ctrl combos always do.
       if (typing && !(e.ctrlKey || e.metaKey)) return;
       if (paletteOpen || layout.dialog || menu.current || confirmDialog.current || environments.editing || auth.current || keymap.capturing) return;
-      dispatchKey(e, contextOf(e.target));
+      if (!dispatchKey(e, contextOf(e.target))) navigate(e);
     };
     // Suppress the native browser context menu app-wide. Custom menus handle their own
     // targets; text fields keep the native menu for cut/copy/paste.
@@ -338,8 +339,10 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     window.addEventListener('keydown', onKey);
     window.addEventListener('focus', loadLayers);
     const untrack = trackFocus();
+    const untrackNavigation = trackNavigation();
     return () => {
       untrack();
+      untrackNavigation();
       window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('focus', loadLayers);
       window.removeEventListener('keydown', onKey);
@@ -426,7 +429,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
 {#if repo.timeOpen && repo.status}<TimeMachine />{/if}
 {#if paletteOpen}<Palette onclose={() => (paletteOpen = false)} />{/if}
 {#if layout.dialog}
-  {@const Popup = { branch: NewBranch, tag: NewTag, remote: NewRemote, stash: NewStash }[layout.dialog]}
+  {@const Popup = { branch: NewBranch, tag: NewTag, remote: NewRemote, stash: NewStash, cleanup: BranchCleanup }[layout.dialog]}
   <Popup onclose={() => (layout.dialog = null)} />
 {/if}
 {#if repo.toast}<div class="toast" role="status">{repo.toast}</div>{/if}

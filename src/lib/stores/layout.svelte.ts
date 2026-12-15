@@ -6,8 +6,8 @@ class LayoutStore {
   narrow = $state(typeof innerWidth === 'number' && innerWidth < DRAWER_AT);
   /** The side panel drawer is open (narrow windows only). */
   drawer = $state(false);
-  /** The "new …" popup that is open, if any. */
-  dialog = $state<'branch' | 'tag' | 'remote' | 'stash' | null>(null);
+  /** The popup that is open, if any. */
+  dialog = $state<'branch' | 'tag' | 'remote' | 'stash' | 'cleanup' | null>(null);
 
   constructor() {
     if (typeof matchMedia !== 'function') return;

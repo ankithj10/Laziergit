@@ -24,6 +24,7 @@ import type { DiffSpec } from './bindings/DiffSpec';
 import type { FileDiff } from './bindings/FileDiff';
 import type { HunkSelection } from './bindings/HunkSelection';
 import type { OpProgress } from './bindings/OpProgress';
+import type { OrphanBranch } from './bindings/OrphanBranch';
 import type { RepoChanged } from './bindings/RepoChanged';
 import type { ChangeScope } from './bindings/ChangeScope';
 import type { ReflogEntry } from './bindings/ReflogEntry';
@@ -49,8 +50,9 @@ import type { EditorPreset } from './bindings/EditorPreset';
 import type { HostingInfo } from './bindings/HostingInfo';
 import type { PrState } from './bindings/PrState';
 import type { Selection } from './bindings/Selection';
+import type { UpdateInfo } from './bindings/UpdateInfo';
 
-export type { BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrState, Selection };
+export type { BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrState, Selection, UpdateInfo };
 export type { CustomCommand } from './bindings/CustomCommand';
 export type { CommandPrompt } from './bindings/CommandPrompt';
 export type { CommandContext } from './bindings/CommandContext';
@@ -60,7 +62,7 @@ export interface RepoMeta {
 }
 export type HistoryAction = 'drop' | 'squash' | 'fixup' | 'reword' | 'edit' | 'move_up' | 'move_down';
 export type { ConflictSegment } from './bindings/ConflictSegment';
-export type { AppError, AuthPrompt, BranchEntry, ChangeScope, CommandRecord, CommitEntry, CommitFile, DiffOptions, DiffSpec, FileDiff, HunkSelection, OpProgress, RepoChanged, RepoStatus, StashEntry, TagEntry };
+export type { AppError, AuthPrompt, BranchEntry, OrphanBranch, ChangeScope, CommandRecord, CommitEntry, CommitFile, DiffOptions, DiffSpec, FileDiff, HunkSelection, OpProgress, RepoChanged, RepoStatus, StashEntry, TagEntry };
 export type { DiffLine } from './bindings/DiffLine';
 export type { Hunk } from './bindings/Hunk';
 export type { StatusEntry } from './bindings/StatusEntry';
@@ -95,6 +97,8 @@ export const ipc = {
   createBranch: (root: string, name: string, start: string | null, checkout: boolean) =>
     invoke<RepoStatus>('create_branch', { root, name, start, checkout }),
   deleteBranch: (root: string, name: string, force: boolean) => invoke<RepoStatus>('delete_branch', { root, name, force }),
+  orphanBranches: (root: string) => invoke<OrphanBranch[]>('list_orphan_branches', { root }),
+  deleteBranches: (root: string, names: string[]) => invoke<RepoStatus>('delete_branches', { root, names }),
   renameBranch: (root: string, old: string, newName: string) => invoke<RepoStatus>('rename_branch', { root, old, new: newName }),
   previousBranch: (root: string) => invoke<string | null>('previous_branch', { root }),
   setUpstream: (root: string, branch: string, upstream: string | null) =>
@@ -205,6 +209,10 @@ export const ipc = {
     invoke<string>('open_hosting_link', { root, kind, branch, oid }),
   prState: (root: string, branch: string) => invoke<PrState[] | null>('pr_state', { root, branch }),
   editors: () => invoke<EditorPreset[]>('list_editors'),
+  checkUpdate: () => invoke<UpdateInfo>('check_update'),
+  /** Resolves just before the app exits and the new version starts. */
+  installUpdate: (version: string) => invoke<void>('install_update', { version }),
+  openReleasesPage: () => invoke<void>('open_releases_page'),
   openInEditor: (root: string, preset: string, path: string, line: number | null) => invoke<void>('open_in_editor', { root, preset, path, line }),
   blobDiff: (root: string, spec: DiffSpec) => invoke<BlobDiff>('blob_diff', { root, spec }),
   customCommands: (root: string) => invoke<CommandSet>('list_custom_commands', { root }),

@@ -15,6 +15,8 @@ export interface MenuRequest {
   /** Wider menu with a filter field on top (branch switcher). */
   filter?: string;
   width?: number;
+  /** Size to the longest row, within limits (repository switcher). */
+  grow?: boolean;
 }
 
 /** The single open popover menu. Opening another replaces it, so menus never stack. */
