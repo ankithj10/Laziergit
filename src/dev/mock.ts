@@ -4,6 +4,7 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import type { BranchEntry, CommitEntry, FileDiff, RepoStatus } from '../lib/ipc';
 import { repo } from '../lib/stores/repo.svelte';
+import { settings } from '../lib/settings/settings.svelte';
 
 const ROOTS = ['C:/dev/lazier-git', 'C:/work/customer-portal-frontend', 'C:/dev/dotfiles'];
 const CUR = 'feature/GIT-482-lane-routing-for-octopus-merges';
@@ -143,6 +144,25 @@ export function install() {
           return { user: [], repo: [], has_repo_file: false, repo_trusted: false, repo_digest: '', disabled_by_policy: false, errors: [] };
         case 'check_update':
           return { current: '0.2.0', latest: '0.3.0', available: true, can_install: true };
+        case 'pr_cli_installed':
+          return true;
+        case 'pr_state':
+          return [];
+        case 'list_pull_requests': {
+          const pr = (number: number, title: string, head: string, author: string, over: object) => ({
+            number, title, head, author, base: 'main', url: `https://github.com/ankith/lazier-git/pull/${number}`, state: 'OPEN', draft: false, fork: false,
+            updated: new Date((NOW - (60 - number) * H) * 1000).toISOString(), description: 'Adds warning and severe levels to frost alerts, with a configurable threshold per station.', reviewers: [], review: '', checks: { passed: 6, failed: 0, running: 0 },
+            conflicts: false, additions: 184, deletions: 32, files: 7, mine: false, review_requested: false, assigned: false, mentioned: false, ...over,
+          });
+          return { provider: 'github', items: [
+            pr(57, 'Frost alerts: severity levels', 'feature/alerts', 'priya', { review_requested: true, reviewers: [{ name: 'ankith', status: 'pending' }, { name: 'marcus', status: 'approved' }] }),
+            pr(55, 'Store readings in UTC', 'fix/timezone-drift', 'marcus', { review_requested: true, assigned: true, checks: { passed: 5, failed: 1, running: 0 } }),
+            pr(58, 'Metric toggle in settings', 'feature/metric-toggle', 'ankith', { mine: true, checks: { passed: 3, failed: 0, running: 3 } }),
+            pr(52, 'Cache station responses so the dashboard stays responsive on slow links', 'perf/response-cache', 'ankith', { mine: true, review: 'approved' }),
+            pr(49, 'Release 0.2 notes', 'release/0.2', 'ankith', { mine: true, conflicts: true, review: 'changes' }),
+            pr(41, 'Spike: radar tiles', 'spike/radar', 'rosa', { draft: true, fork: true, checks: null }),
+          ] };
+        }
         case 'hosting_info':
           return { provider: 'github', remote: 'origin', repo_url: 'https://github.com/ankith/lazier-git', prs_url: '', pr_create_url: '', branch_url: '' };
         case 'get_reflog':
@@ -180,6 +200,9 @@ export async function openDemo() {
     side: () => click('.sidetog'),
     more: () => click('.tb-more'),
     file: () => click('.f .nm'),
+    prson: () => settings.update({ showPrState: true }),
+    prs: () => click('.prlist'),
+    prcheckout: () => click('.peek .pri'),
   };
   for (const a of (q.get('act') ?? '').split(',').filter(Boolean)) {
     await wait(300);

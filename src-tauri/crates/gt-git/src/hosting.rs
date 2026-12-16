@@ -398,6 +398,38 @@ impl Repo {
         Ok(links(provider, &loc, &remote, branch, base.as_deref()))
     }
 
+    /// Links of one remote, when its URL and provider can be told.
+    pub(crate) fn remote_links(&self, remote: &str) -> Option<HostingInfo> {
+        let url = self
+            .git
+            .read(&self.root, ["remote", "get-url", remote])
+            .ok()?
+            .stdout_str();
+        let loc = parse_remote(&url)?;
+        let configured = self
+            .git
+            .read(&self.root, ["config", "--get", "lazier-git.provider"])
+            .ok()
+            .and_then(|o| Provider::from_id(&o.stdout_str()));
+        let provider = configured.or_else(|| Provider::from_host(&loc.host))?;
+        Some(links(provider, &loc, remote, None, None))
+    }
+
+    /// Whether the CLI this repository's provider needs for in-app pull requests is installed. Only looks
+    /// on `PATH`: signing in is checked when the list is loaded.
+    pub fn pr_cli_installed(&self) -> bool {
+        let cli = match self
+            .hosting_info(None)
+            .ok()
+            .and_then(|i| Provider::from_id(&i.provider))
+        {
+            Some(Provider::GitHub) => "gh",
+            Some(Provider::Azure) => "az",
+            _ => return false,
+        };
+        crate::editors::which(cli).is_some()
+    }
+
     /// Pull requests for `branch` via the provider's CLI: `gh` for GitHub, `az repos` for Azure
     /// DevOps. `Ok(None)` means "unavailable" (no CLI, not logged in, other provider), not an error:
     /// the feature is optional.
@@ -456,6 +488,11 @@ impl Repo {
 
     /// Run a hosting CLI in the repository with prompts off and a timeout; `None` on any failure.
     fn run_cli(&self, program: &str, args: &[&str]) -> Option<String> {
+        self.run_cli_checked(program, args, GH_TIMEOUT).ok()
+    }
+
+    /// Like `run_cli`, saying why it failed.
+    pub(crate) fn run_cli_checked(&self, program: &str, args: &[&str], timeout: Duration) -> Result<String, CliError> {
         let mut cmd = Command::new(program);
         cmd.current_dir(&self.root)
             .args(args)
@@ -465,31 +502,57 @@ impl Repo {
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let mut child = cmd.spawn().ok()?;
+        let mut child = cmd.spawn().map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => CliError::Missing,
+            _ => CliError::Failed(e.to_string()),
+        })?;
+        // Both pipes are drained while waiting: a long listing would otherwise fill one and stall the CLI.
+        let out = drain(child.stdout.take());
+        let err = drain(child.stderr.take());
         let started = Instant::now();
-        loop {
+        let status = loop {
             match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if started.elapsed() > GH_TIMEOUT => {
+                Ok(Some(status)) => break status,
+                Ok(None) if started.elapsed() > timeout => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return None;
+                    return Err(CliError::TimedOut);
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(40)),
-                Err(_) => return None,
+                Err(e) => return Err(CliError::Failed(e.to_string())),
             }
+        };
+        let out = out.join().unwrap_or_default();
+        if status.success() {
+            Ok(out)
+        } else {
+            Err(CliError::Failed(err.join().unwrap_or_default().trim().to_string()))
         }
-        let out = child.wait_with_output().ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CliError {
+    Missing,
+    TimedOut,
+    /// The CLI's error output.
+    Failed(String),
+}
+
+fn drain(pipe: Option<impl std::io::Read + Send + 'static>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    })
 }
 
 #[cfg(test)]

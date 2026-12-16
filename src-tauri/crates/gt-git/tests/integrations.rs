@@ -3,7 +3,7 @@
 use gt_core::{CommandContext, DiffSpec, Selection};
 use gt_git::custom::{digest, REPO_FILE};
 use gt_git::runner::CommandLog;
-use gt_git::{Git, Repo};
+use gt_git::{Git, OpControl, Repo};
 use gt_testkit::Fixture;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -343,4 +343,65 @@ fn editors_refuse_paths_outside_the_working_tree() {
         assert!(repo.open_in_editor("vscode", bad, Some(1)).is_err(), "{bad}");
     }
     assert!(repo.open_in_editor("not-a-preset", "a.txt", None).is_err());
+}
+
+#[test]
+fn pull_request_pages_must_belong_to_a_remote() {
+    let f = Fixture::new();
+    f.git(&["remote", "add", "origin", "git@github.com:me/r.git"]);
+    f.git(&["remote", "add", "upstream", "https://github.com/o/r.git"]);
+    let repo = open(&f);
+    assert_eq!(repo.pr_remote("https://github.com/O/R/pull/9").unwrap(), "upstream");
+    for bad in [
+        "https://github.com/other/r/pull/9",
+        "https://github.com/o/r/issues/9",
+        "https://github.com/o/r/pull/9/../x",
+        "file:///c:/x",
+    ] {
+        assert!(repo.pr_remote(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn pull_request_branches_are_fetched_and_only_moved_forward() {
+    let server = Fixture::new();
+    server.commit_file("a.txt", "1", "one");
+    server.git(&["switch", "-c", "feat/x"]);
+    server.commit_file("a.txt", "2", "two");
+    server.git(&["update-ref", "refs/pull/9/head", "HEAD"]);
+    server.git(&["switch", "main"]);
+
+    let local = Fixture::new();
+    local.commit_file("seed", "s", "seed");
+    let dir = server.path().to_string_lossy().into_owned();
+    local.git(&["remote", "add", "origin", &dir]);
+    let repo = open(&local);
+    let ctl = OpControl::default();
+    let tip = |r: &str| local.git(&["rev-parse", r]);
+    let remote_tip = || server.git(&["rev-parse", "feat/x"]);
+
+    let b = repo.prepare_branch("origin", 9, "feat/x", false, &ctl).unwrap();
+    assert!(b.branch == "feat/x" && !b.stale && b.worktree.is_none());
+    assert_eq!(tip("feat/x"), remote_tip());
+
+    // New commits on the server move the local branch forward.
+    server.git(&["switch", "feat/x"]);
+    server.commit_file("a.txt", "3", "three");
+    assert!(!repo.prepare_branch("origin", 9, "feat/x", false, &ctl).unwrap().stale);
+    assert_eq!(tip("feat/x"), remote_tip());
+
+    // Local commits are never thrown away.
+    local.git(&["switch", "feat/x"]);
+    local.commit_file("mine", "m", "mine");
+    let mine = tip("feat/x");
+    server.commit_file("a.txt", "4", "four");
+    assert!(repo.prepare_branch("origin", 9, "feat/x", false, &ctl).unwrap().stale);
+    assert_eq!(tip("feat/x"), mine);
+
+    // A fork's request is read from the pull ref into its own branch.
+    let fork = repo.prepare_branch("origin", 9, "main", true, &ctl).unwrap();
+    assert_eq!(fork.branch, "pr/9");
+    assert_eq!(tip("pr/9"), server.git(&["rev-parse", "refs/pull/9/head"]));
+
+    assert!(repo.prepare_branch("origin", 9, "-x", false, &ctl).is_err());
 }

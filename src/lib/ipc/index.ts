@@ -49,10 +49,12 @@ import type { CommandSet } from './bindings/CommandSet';
 import type { EditorPreset } from './bindings/EditorPreset';
 import type { HostingInfo } from './bindings/HostingInfo';
 import type { PrState } from './bindings/PrState';
+import type { PrInbox } from './bindings/PrInbox';
+import type { PrBranch } from './bindings/PrBranch';
 import type { Selection } from './bindings/Selection';
 import type { UpdateInfo } from './bindings/UpdateInfo';
 
-export type { BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrState, Selection, UpdateInfo };
+export type { BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrBranch, PrInbox, PrState, Selection, UpdateInfo };
 export type { CustomCommand } from './bindings/CustomCommand';
 export type { CommandPrompt } from './bindings/CommandPrompt';
 export type { CommandContext } from './bindings/CommandContext';
@@ -210,6 +212,11 @@ export const ipc = {
   openHostingLink: (root: string, kind: 'repo' | 'prs' | 'create_pr' | 'branch' | 'commit', branch: string | null, oid: string | null = null) =>
     invoke<string>('open_hosting_link', { root, kind, branch, oid }),
   prState: (root: string, branch: string) => invoke<PrState[] | null>('pr_state', { root, branch }),
+  prCliInstalled: (root: string) => invoke<boolean>('pr_cli_installed', { root }),
+  listPullRequests: (root: string, filter: 'open' | 'merged' | 'closed') => invoke<PrInbox>('list_pull_requests', { root, filter }),
+  preparePrBranch: (root: string, number: number, url: string, head: string, fork: boolean) =>
+    invoke<PrBranch>('prepare_pr_branch', { root, number, url, head, fork }),
+  openPullRequest: (root: string, url: string) => invoke<void>('open_pull_request', { root, url }),
   editors: () => invoke<EditorPreset[]>('list_editors'),
   checkUpdate: () => invoke<UpdateInfo>('check_update'),
   /** Resolves just before the app exits and the new version starts. */

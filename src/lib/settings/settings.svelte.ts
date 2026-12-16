@@ -74,7 +74,9 @@ export function parseSettings(raw: string | null): SettingsData {
   if (!raw) return out;
   try {
     const v: Record<string, unknown> = JSON.parse(raw) ?? {};
-    if (isTheme(v.theme)) out.theme = v.theme;
+    // Slate Sky was replaced by Slate; keep a saved choice of it working.
+    const theme = v.theme === 'slate-sky' ? 'slate' : v.theme;
+    if (isTheme(theme)) out.theme = theme;
     if (typeof v.diffContext === 'number' && CONTEXT_CHOICES.includes(v.diffContext)) out.diffContext = v.diffContext;
     if (typeof v.diffIgnoreWhitespace === 'boolean') out.diffIgnoreWhitespace = v.diffIgnoreWhitespace;
     if (typeof v.showCommandLog === 'boolean') out.showCommandLog = v.showCommandLog;

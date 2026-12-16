@@ -5,8 +5,9 @@ use crate::state::{AppState, RepoHandle};
 use gt_core::{
     AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
     CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
-    HunkSelection, OpProgress, OrphanBranch, PrState, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution,
-    Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, UpdateInfo, Worktree,
+    HunkSelection, OpProgress, OrphanBranch, PrBranch, PrInbox, PrState, ReflogEntry, RemoteEntry, RemoteTag,
+    RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, UpdateInfo,
+    Worktree,
 };
 use gt_git::OpControl;
 use std::collections::HashMap;
@@ -1440,6 +1441,46 @@ pub async fn open_hosting_link(
 pub async fn pr_state(state: State<'_, AppState>, root: String, branch: String) -> AppResult<Option<Vec<PrState>>> {
     let handle = state.get(&root)?;
     blocking(move || handle.repo.pr_state(&branch)).await
+}
+
+#[tauri::command]
+pub async fn pr_cli_installed(state: State<'_, AppState>, root: String) -> AppResult<bool> {
+    let handle = state.get(&root)?;
+    blocking(move || Ok(handle.repo.pr_cli_installed())).await
+}
+
+#[tauri::command]
+pub async fn list_pull_requests(state: State<'_, AppState>, root: String, filter: String) -> AppResult<PrInbox> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.pull_requests(&filter)).await
+}
+
+/// Fetch a pull request into a local branch, ready to check out or to give a worktree.
+#[tauri::command]
+pub async fn prepare_pr_branch(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    number: u32,
+    url: String,
+    head: String,
+    fork: bool,
+) -> AppResult<PrBranch> {
+    network_value(app, state, root, move |h, ctl| {
+        h.repo.prepare_pr_branch(number, &url, &head, fork, ctl)
+    })
+    .await
+}
+
+/// Open a pull request page; only one belonging to a remote of this repository.
+#[tauri::command]
+pub async fn open_pull_request(state: State<'_, AppState>, root: String, url: String) -> AppResult<()> {
+    let handle = state.get(&root)?;
+    blocking(move || {
+        handle.repo.pr_remote(&url)?;
+        gt_git::hosting::open_url(&url)
+    })
+    .await
 }
 
 #[tauri::command]

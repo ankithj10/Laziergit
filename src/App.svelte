@@ -16,6 +16,8 @@
   import { shell } from './lib/stores/shell.svelte';
   import { update } from './lib/stores/update.svelte';
   import Changes from './views/Changes.svelte';
+  import PullRequests from './views/PullRequests.svelte';
+  import { pulls } from './lib/stores/pulls.svelte';
   import AuthPrompt from './lib/ui/AuthPrompt.svelte';
   import Confirm from './lib/ui/Confirm.svelte';
   import EnvironmentDialog from './lib/ui/EnvironmentDialog.svelte';
@@ -46,7 +48,7 @@
   let paletteOpen = $state(false);
   let canvasRef = $state<{ start: () => void }>();
   /** Concept A workspace: files, branches, commits and diff on screen together (Changes and History share one grid). */
-  const wsOn = $derived(!!repo.status && !settings.open);
+  const wsOn = $derived(!!repo.status && !settings.open && !layout.prs);
   /** Which panel owns the diff column: the working-tree file or the selected commit. */
   const diffPane = $derived(pane.active);
   function trackPane(e: Event) {
@@ -73,7 +75,7 @@
     });
   });
   /** Something renders in the banner row above the panels. */
-  const hasBanner = $derived(!!repo.compare || (integrations.commands.has_repo_file && !integrations.commands.repo_trusted) || !!repo.status?.operation);
+  const hasBanner = $derived(!!repo.compare || (!!pulls.returnTo && pulls.returnTo.root === repo.root) || (integrations.commands.has_repo_file && !integrations.commands.repo_trusted) || !!repo.status?.operation);
   const hasConflicts = $derived((repo.status?.entries ?? []).some((e) => e.staged === 'conflicted'));
 
   // A folder that is not a repository: offer `git init` instead of a bare error.
@@ -103,6 +105,13 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     void repo.status?.branch.head;
     void settings.data.showPrState;
     void integrations.refreshPr();
+  });
+  // The pull request list depends on the setting, the repository's remotes and an installed CLI.
+  $effect(() => {
+    void repo.root;
+    void repo.remotes;
+    void settings.data.showPrState;
+    untrack(() => void pulls.detect());
   });
   // Resolve hosting links ahead of time so the hosting dropdown opens without waiting on git.
   $effect(() => {
@@ -188,9 +197,9 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       registerAction({ id: 'side.toggle', title: 'Show or hide the branches drawer (narrow windows)', keys: ['ctrl+b'], enabled: () => layout.narrow && wsOn, run: () => layout.toggleSide() }),
       registerAction({ id: 'log.toggle', title: 'Toggle command log', keys: ['ctrl+j', '@'], run: () => settings.update({ showCommandLog: !settings.data.showCommandLog }) }),
       registerAction({ id: 'shell.toggle', title: 'Show or hide the command prompt', keys: ['ctrl+`'], enabled: () => !!repo.root, run: () => shell.toggle() }),
-      registerAction({ id: 'focus.files', title: 'Focus the changed files', keys: ['2'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('files'); } }),
-      registerAction({ id: 'focus.branches', title: 'Focus the branch list', keys: ['3'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('branches'); } }),
-      registerAction({ id: 'focus.commits', title: 'Focus the commit list', keys: ['4'], enabled: () => !!repo.root && !settings.open, run: async () => { await tick(); focusList('commits'); } }),
+      registerAction({ id: 'focus.files', title: 'Focus the changed files', keys: ['2'], enabled: () => !!repo.root && !settings.open, run: async () => { layout.prs = false; await tick(); focusList('files'); } }),
+      registerAction({ id: 'focus.branches', title: 'Focus the branch list', keys: ['3'], enabled: () => !!repo.root && !settings.open, run: async () => { layout.prs = false; await tick(); focusList('branches'); } }),
+      registerAction({ id: 'focus.commits', title: 'Focus the commit list', keys: ['4'], enabled: () => !!repo.root && !settings.open, run: async () => { layout.prs = false; await tick(); focusList('commits'); } }),
       registerAction({
         id: 'filter.focus',
         title: 'Filter the current list',
@@ -247,6 +256,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
         registerAction({ id: `bisect.${v}`, title: `Bisect: mark current commit ${v}`, keys: [], enabled: () => repo.status?.operation === 'bisecting' && !repo.bisect?.culprit, run: async () => { await repo.bisectMark(v); } }),
       ),
       registerAction({ id: 'bisect.reset', title: 'Bisect: stop and return to the branch', keys: [], enabled: () => repo.status?.operation === 'bisecting', run: async () => { await repo.bisectReset(); } }),
+      registerAction({ id: 'prs.open', title: t('pr.open'), keys: ['ctrl+4'], enabled: () => pulls.available, run: () => { const show = settings.open || !layout.prs; settings.open = false; layout.prs = show; } }),
       registerAction({ id: 'host.createPr', title: 'Open a pull request for the current branch', keys: [], enabled: () => !!repo.status?.branch.head, run: () => integrations.openLink('create_pr') }),
       registerAction({ id: 'host.prs', title: 'Open pull requests on the host', keys: [], enabled: () => !!repo.root, run: () => integrations.openLink('prs') }),
       registerAction({ id: 'host.repo', title: 'Open repository on the host', keys: [], enabled: () => !!repo.root, run: () => integrations.openLink('repo') }),
@@ -360,6 +370,13 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       {:else}
       <div class="banners">
       {#if repo.compare && wsOn}<CompareBar />{/if}
+      {#if pulls.returnTo && pulls.returnTo.root === repo.root}
+        <div class="banner" role="status">
+          <span>{t('pr.banner', { number: pulls.returnTo.number, branch: pulls.returnTo.from })}</span>
+          <button disabled={pulls.busy || repo.busy} onclick={() => pulls.goBack()}>{t('pr.goBack')}</button>
+          <button onclick={() => pulls.dismissReturn()}>{t('pr.dismiss')}</button>
+        </div>
+      {/if}
       {#if integrations.commands.has_repo_file && !integrations.commands.repo_trusted}
         <div class="banner" role="status">
           <span>{t('cmd.untrusted')}</span>
@@ -400,7 +417,9 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
         <div class="banner" role="status"><span>A {repo.status.operation} operation is in progress (finish it with git).</span></div>
       {/if}
       </div>
-      {#if wsOn}
+      {#if layout.prs && repo.status}
+        <PullRequests />
+      {:else if wsOn}
         <WorkspaceCanvas bind:this={canvasRef} />
         <Changes />
         <History />

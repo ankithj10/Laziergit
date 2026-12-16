@@ -3,6 +3,7 @@ import { sameJson } from '../equal';
 import { historyCache } from './historyCache';
 import { t } from '../i18n';
 import { confirmDialog } from './confirm.svelte';
+import { layout } from './layout.svelte';
 import { errorMessage, ipc, type PullStrategy, type StashScope, type ChangeScope, type BisectState, type Worktree, type StackBranch, type Submodule, type HistoryAction, type TodoItem, type BranchEntry, type Resolution, type RemoteEntry, type RemoteTag, type UndoState, type Comparison, type HunkSelection, type CommandRecord, type RepoStatus, type StashEntry, type TagEntry } from '../ipc';
 
 const RECENT_KEY = 'lazier-git.recent';
@@ -396,6 +397,7 @@ class RepoStore {
   /** Enter Compare mode (or re-point it): A = `from`, B = `to` (defaults to the checked-out branch). */
   startCompare(from: string, to?: string) {
     settings.open = false;
+    layout.prs = false;
     this.compare = { from, to: to || this.status?.branch.head || 'HEAD' };
   }
 

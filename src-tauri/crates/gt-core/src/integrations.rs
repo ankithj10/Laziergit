@@ -180,3 +180,73 @@ pub struct Selection {
     pub remote: Option<String>,
     pub tag: Option<String>,
 }
+
+/// One reviewer of a pull request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrReviewer {
+    pub name: String,
+    /// `approved`, `changes` or `pending`.
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrChecks {
+    pub passed: u32,
+    pub failed: u32,
+    pub running: u32,
+}
+
+/// A pull request in the inbox. Size and check fields are absent where the provider's list omits them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PullRequest {
+    pub number: u32,
+    pub title: String,
+    pub url: String,
+    /// `OPEN`, `CLOSED` or `MERGED`.
+    pub state: String,
+    pub draft: bool,
+    pub author: String,
+    /// Source and target branch names.
+    pub head: String,
+    pub base: String,
+    /// The source branch lives in another repository.
+    pub fork: bool,
+    /// ISO 8601: last update on GitHub, creation or closing time on Azure DevOps.
+    pub updated: String,
+    pub description: String,
+    pub reviewers: Vec<PrReviewer>,
+    /// `approved`, `changes`, `required` or empty.
+    pub review: String,
+    pub checks: Option<PrChecks>,
+    pub conflicts: bool,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub files: Option<u32>,
+    /// How the signed-in user relates to it.
+    pub mine: bool,
+    pub review_requested: bool,
+    pub assigned: bool,
+    pub mentioned: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrInbox {
+    /// `github` or `azure`.
+    pub provider: String,
+    pub items: Vec<PullRequest>,
+}
+
+/// The local branch prepared for checking out a pull request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrBranch {
+    pub branch: String,
+    /// The local branch has commits of its own (or is checked out elsewhere) and was not moved forward.
+    pub stale: bool,
+    /// Path of another working tree that already has the branch checked out.
+    pub worktree: Option<String>,
+}

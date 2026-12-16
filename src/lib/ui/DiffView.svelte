@@ -9,8 +9,9 @@
   import { integrations } from '../stores/integrations.svelte';
   import { repo } from '../stores/repo.svelte';
   import CustomMenu from './CustomMenu.svelte';
+  import Icon from './Icon.svelte';
 
-  let { root, spec, rev = 0, stageable = false, removable = false, onrewritten }: { root: string; spec: DiffSpec; rev?: number; stageable?: boolean; removable?: boolean; onrewritten?: () => void } = $props();
+  let { root, spec, rev = 0, stageable = false, removable = false, onrewritten, expanded = false, onexpand }: { root: string; spec: DiffSpec; rev?: number; stageable?: boolean; removable?: boolean; onrewritten?: () => void; expanded?: boolean; onexpand?: () => void } = $props();
 
   let diff = $state.raw<FileDiff | null>(null);
   let blob = $state.raw<BlobDiff | null>(null);
@@ -335,6 +336,10 @@
     <label class="opt" title="Ignore whitespace changes">
       <input type="checkbox" bind:checked={repo.diffIgnoreWs} /> Ignore whitespace
     </label>
+    {#if onexpand}
+      {@const label = expanded ? t('diff.collapseTitle') : t('diff.expandTitle')}
+      <button class="ib xs" aria-pressed={expanded} aria-label={label} title={label} onclick={onexpand}><Icon name={expanded ? 'collapse' : 'expand'} size={14} /></button>
+    {/if}
   </div>
   {#if toolError}<div class="msg err" role="alert">{toolError}</div>{/if}
   {#if error}

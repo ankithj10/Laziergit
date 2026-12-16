@@ -38,6 +38,8 @@
   let seq = 0;
   let boardStart = $state<string | null>(null);
   let fileMode = $state<'diff' | 'blame'>('diff');
+  /** The commit details are hidden so the file list and diff fill the panel. */
+  let expanded = $state(false);
   /** Reword editor for the selected commit. */
   let rewording = $state(false);
   let rewordText = $state('');
@@ -217,6 +219,20 @@
     pane.hasCommit = !!selected;
   });
   onDestroy(() => (pane.hasCommit = false));
+  // Nothing left to show, or the panel was swapped for another: drop back into place.
+  $effect(() => {
+    if (!selected || pane.active !== 'commits' || repo.compare) expanded = false;
+  });
+
+  /** Capture phase, so Escape collapses the diff before the file list acts on it. Other panels keep their own Escape. */
+  function onExpandedKey(e: KeyboardEvent) {
+    if (!expanded || e.key !== 'Escape' || menu.current || confirmDialog.current) return;
+    const at = e.target as HTMLElement;
+    if (at !== document.body && !at.closest('.detail')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    expanded = false;
+  }
   const hasStaged = $derived(!!repo.status?.entries.some((e) => e.staged));
   const isHead = $derived(!!selected && commits[0]?.oid === selected.oid);
   const isRoot = $derived(!!selected && selected.parents.length === 0);
@@ -499,6 +515,7 @@
     const files$ = (id: string, title: string, keys: string[], run: () => unknown) =>
       registerAction({ id: `commitfiles.${id}`, title: `Commit files: ${title}`, keys, context: 'commitfiles', hidden: true, enabled: () => files.length > 0, run: () => void run() });
     const offs = [
+      registerAction({ id: 'commits.expandDiff', title: 'Commits: expand or collapse the file diff', keys: ['x'], enabled: () => !!selected && pane.active === 'commits' && !repo.compare, run: () => { expanded = !expanded; } }),
       list('next', 'select next commit', ['arrowdown', 'j'], () => moveSelection((i) => i + 1), { hidden: true }),
       list('prev', 'select previous commit', ['arrowup', 'k'], () => moveSelection((i) => i - 1), { hidden: true }),
       list('first', 'select first commit', ['home'], () => moveSelection(() => 0), { hidden: true }),
@@ -617,6 +634,8 @@
   const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 </script>
 
+<svelte:window onkeydowncapture={onExpandedKey} />
+
 <div class="hwrap">
 <div class="history">
   <div class="list-col">
@@ -691,7 +710,7 @@
       {/if}
   </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="detail">
+  <div class="detail" class:expanded>
     {#if selected}
       <div class="insp">
         <div class="hrow">
@@ -786,7 +805,7 @@
         {#if filePath && repo.root && fileMode === 'blame'}
           <BlameView root={repo.root} path={filePath} rev={selected.oid} onselect={jumpTo} />
         {:else if filePath && repo.root}
-          <DiffView root={repo.root} spec={{ kind: 'commit', oid: selected.oid, path: filePath }} removable={!locked && !isMerge} onrewritten={() => (selected = null)} />
+          <DiffView root={repo.root} spec={{ kind: 'commit', oid: selected.oid, path: filePath }} removable={!locked && !isMerge} onrewritten={() => (selected = null)} {expanded} onexpand={() => (expanded = !expanded)} />
         {/if}
       </div>
     {:else}
@@ -918,6 +937,8 @@
   .racts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 
   .dbody { flex: 1; display: flex; min-height: 0; background: var(--bg); }
+  /* Hidden, not removed: a half-typed reword or branch name survives. */
+  .detail.expanded .insp { display: none; }
   .flist { width: 230px; flex: none; border-right: 1px solid var(--line); overflow: auto; background: var(--bg2); }
   .fm { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg2); z-index: 1; }
   .fm .seg { flex: 1; }

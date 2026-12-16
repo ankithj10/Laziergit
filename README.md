@@ -51,7 +51,7 @@ Right-click any commit to rebase, fix up, amend, reword, change its author and m
 
 ### Themes
 
-Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate Sky or Sage & Plum, then override individual colors.
+Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate, Neutral Modern or Sage & Plum, then override individual colors.
 
 <img src=".github/assets/light.png" alt="LazierGit in the light theme">
 
@@ -67,6 +67,7 @@ Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate Sky or Sage & Pl
 | **More Git** | Stashes, tags, remotes, worktrees, submodules, bisect. |
 | **Sync** | Fetch, pull, push and force-with-lease, optional background fetch, credential prompts. |
 | **Hosting** | Pull request and branch links for GitHub, GitLab, Bitbucket, Azure DevOps and Gitea/Forgejo. Optional PR status through `gh` or `az`. |
+| **Pull requests** | A list (`Ctrl+4`) of GitHub and Azure DevOps pull requests: filter by your part in them, check one out, open it in a worktree or in the browser. Turn it on in Settings; needs `gh` or `az`, signed in. |
 | **Workflow** | Repository tabs, named environments that open several repos at once, custom commands, built-in command prompt. |
 
 ## Getting started
@@ -111,6 +112,7 @@ Press `?` or `Ctrl+K` to search for any action. The most common defaults are bel
 | Anywhere | Key |
 | --- | --- |
 | Command palette | `Ctrl+K` / `?` |
+| Pull requests | `Ctrl+4` |
 | Open repository | `Ctrl+O` |
 | Focus files / branches / commits | `2` / `3` / `4` |
 | Pull / push | `p` / `P` |

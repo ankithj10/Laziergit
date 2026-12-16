@@ -57,14 +57,25 @@
   --on-amber: #2a0e04; --on-red: #1c0308; --sign-bg: #130f15;
   --add: rgba(108, 207, 156, 0.10); --del: rgba(242, 86, 111, 0.10);
 }
-/* Slate Sky: a dimmed blue-grey mid-tone with a soft sky accent. */
-:root[data-theme='slate-sky'] {
-  --bg: #1d2129; --bg2: #232833; --panel: #292f3b; --panel2: #333a48; --raise: #3a4151;
-  --line: #353c4a; --line2: #434b5c; --line3: #5b6579;
-  --ink: #e9ecf2; --dim: #b4bccb; --faint: #99a2b4;
-  --amber: #93c3f0; --green: #72d6a0; --red: #ff8a90; --cyan: #7fd3cc; --violet: #a3b8ee; --pink: #d9bb92;
-  --on-amber: #0d1c2c; --on-red: #2b0508; --sign-bg: #1d2129;
-  --add: rgba(114, 214, 160, 0.10); --del: rgba(255, 138, 144, 0.10);
+/* Slate: Atom's One Dark, with text lifted for small sizes. */
+:root[data-theme='slate'] {
+  --bg: #1e2228; --bg2: #21252b; --panel: #282c34; --panel2: #323844; --raise: #353b45;
+  --line: #333842; --line2: #3e4451; --line3: #545c6c;
+  --ink: #dcdfe4; --dim: #abb2bf; --faint: #949cab;
+  --amber: #61afef; --green: #98c379; --red: #eb7a83; --cyan: #56b6c2; --violet: #c678dd; --pink: #e5c07b;
+  --on-amber: #0b1a2a; --on-red: #2b0508; --sign-bg: #1e2228;
+  --add: rgba(152, 195, 121, 0.11); --del: rgba(235, 122, 131, 0.11);
+  --knob-on: var(--on-amber);
+}
+/* Neutral Modern: flat neutral greys with an azure accent, after VS Code's Dark Modern. */
+:root[data-theme='neutral-modern'] {
+  --bg: #181818; --bg2: #1f1f1f; --panel: #252526; --panel2: #303031; --raise: #343435;
+  --line: #2d2d2d; --line2: #3c3c3c; --line3: #555557;
+  --ink: #e0e0e0; --dim: #b3b3b3; --faint: #929292;
+  --amber: #4daafc; --green: #73c991; --red: #f27c7c; --cyan: #4ec9b0; --violet: #7cb7e8; --pink: #d7ba7d;
+  --on-amber: #04182b; --on-red: #2b0508; --sign-bg: #181818;
+  --add: rgba(115, 201, 145, 0.10); --del: rgba(242, 124, 124, 0.10);
+  --knob-on: var(--on-amber);
 }
 /* Sage & Plum: soft sage paper with plum ink. */
 :root[data-theme='sage-plum'] {

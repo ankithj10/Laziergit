@@ -16,6 +16,9 @@ describe('parseSettings', () => {
     expect(s.diffIgnoreWhitespace).toBe(true);
     expect(s.showCommandLog).toBe(DEFAULTS.showCommandLog);
   });
+  it('moves a saved Slate Sky choice to Slate', () => {
+    expect(parseSettings('{"theme":"slate-sky"}').theme).toBe('slate');
+  });
 });
 
 describe('resolveTheme', () => {
@@ -26,9 +29,9 @@ describe('resolveTheme', () => {
     expect(resolveTheme('light', false)).toBe('light');
   });
   it('keeps a curated theme whatever the OS prefers', () => {
-    expect(isTheme('slate-sky')).toBe(true);
+    expect(isTheme('slate')).toBe(true);
     expect(isTheme('neon')).toBe(false);
-    expect(resolveTheme('slate-sky', true)).toBe('slate-sky');
+    expect(resolveTheme('slate', true)).toBe('slate');
   });
 });
 

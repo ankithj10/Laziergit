@@ -14,7 +14,7 @@ pub use diff::{DiffLine, DiffOptions, DiffSpec, FileDiff, Hunk, HunkSelection, L
 pub use error::{AppError, AppResult};
 pub use integrations::{
     BlobDiff, CommandContext, CommandOutput, CommandPrompt, CommandResult, CommandSet, CustomCommand, EditorPreset,
-    HostingInfo, PrState, Selection, UpdateInfo,
+    HostingInfo, PrBranch, PrChecks, PrInbox, PrReviewer, PrState, PullRequest, Selection, UpdateInfo,
 };
 pub use refs::{
     BisectMark, BisectState, BlameLine, BranchEntry, CommitEntry, CommitFile, Comparison, OrphanBranch, ReflogEntry,

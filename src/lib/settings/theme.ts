@@ -1,5 +1,5 @@
 // Theme resolution lives outside the store so main.ts can apply it before the first paint.
-export const THEMES = ['system', 'dark', 'light', 'carbon', 'mulberry', 'slate-sky', 'sage-plum'] as const;
+export const THEMES = ['system', 'dark', 'light', 'carbon', 'mulberry', 'slate', 'neutral-modern', 'sage-plum'] as const;
 export type Theme = (typeof THEMES)[number];
 
 export function isTheme(v: unknown): v is Theme {

@@ -19,7 +19,7 @@
   let recording = $state<string | null>(null);
   let pending = $state<{ id: string; key: string; other: Bindable } | null>(null);
 
-  const themeKey = { system: 'settings.theme.system', dark: 'settings.theme.dark', light: 'settings.theme.light', carbon: 'settings.theme.carbon', mulberry: 'settings.theme.mulberry', 'slate-sky': 'settings.theme.slateSky', 'sage-plum': 'settings.theme.sagePlum' } as const satisfies Record<Theme, string>;
+  const themeKey = { system: 'settings.theme.system', dark: 'settings.theme.dark', light: 'settings.theme.light', carbon: 'settings.theme.carbon', mulberry: 'settings.theme.mulberry', slate: 'settings.theme.slate', 'neutral-modern': 'settings.theme.neutralModern', 'sage-plum': 'settings.theme.sagePlum' } as const satisfies Record<Theme, string>;
   /** Fixed colours for the theme thumbnails, so each shows its own palette whatever theme is active. */
   const THEME_PREVIEW: Record<Theme, { bg: string; side: string; ink: string; faint: string; amber: string }> = {
     system: { bg: 'linear-gradient(90deg, #0e0f11 50%, #f7f7f8 50%)', side: 'linear-gradient(90deg, #131417 50%, #efeff1 50%)', ink: '#888', faint: '#666', amber: '#f5a524' },
@@ -27,7 +27,8 @@
     light: { bg: '#f7f7f8', side: '#efeff1', ink: '#1c1d21', faint: '#696a74', amber: '#a35a00' },
     carbon: { bg: '#000000', side: '#070707', ink: '#ededee', faint: '#7e7e85', amber: '#f2f2f3' },
     mulberry: { bg: '#130f15', side: '#19141c', ink: '#f0e9f1', faint: '#8d8093', amber: '#f5ac85' },
-    'slate-sky': { bg: '#1d2129', side: '#232833', ink: '#e9ecf2', faint: '#99a2b4', amber: '#93c3f0' },
+    slate: { bg: '#1e2228', side: '#21252b', ink: '#dcdfe4', faint: '#949cab', amber: '#61afef' },
+    'neutral-modern': { bg: '#181818', side: '#1f1f1f', ink: '#e0e0e0', faint: '#929292', amber: '#4daafc' },
     'sage-plum': { bg: '#ecefe9', side: '#e3e8e0', ink: '#1c231c', faint: '#5b6558', amber: '#8a3d6b' },
   };
 

@@ -4,6 +4,7 @@
   import { t } from '../i18n';
   import { settings } from '../settings/settings.svelte';
   import { integrations } from '../stores/integrations.svelte';
+  import { pulls } from '../stores/pulls.svelte';
   import { layout } from '../stores/layout.svelte';
   import { workspace } from '../stores/workspace.svelte';
   import { menu, type MenuItem } from '../stores/menu.svelte';
@@ -116,6 +117,11 @@
         { label: t('top.openFolder'), icon: 'folderOpen', kbd: 'Ctrl O', run: () => repo.pickAndOpen() },
       ],
     });
+  }
+
+  function showPulls(show: boolean) {
+    settings.open = false;
+    layout.prs = show;
   }
 
   /** Hosting links; loaded on first open since resolving the provider can take a moment. */
@@ -233,6 +239,11 @@
                 <Icon name="pr" />
                 {#if pr}<i class="prdot {pr.state.toLowerCase()}"></i><span class="lbl">#{pr.number}</span>{:else}<span class="lbl">{t('host.createShort')}</span>{/if}
               </button>
+              {#if pulls.available}
+                <button class="icon prlist" class:on={layout.prs} aria-pressed={layout.prs} aria-label={t('pr.title')} title="{t('pr.title')} (Ctrl+4)" onclick={() => showPulls(settings.open || !layout.prs)}>
+                  <Icon name="inbox" />{#if pulls.waiting}<span class="cnt acc">{pulls.waiting}</span>{/if}
+                </button>
+              {/if}
               <button class="icon prmenu" aria-haspopup="menu" aria-label={t('host.menu')} title={t('host.menu')} onclick={hostMenu}><Icon name="chev" size={13} /></button>
             </div>
           {/if}
@@ -316,6 +327,8 @@
   .prmain { display: flex; align-items: center; gap: 6px; }
   .prdot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
   .prdot.open { background: var(--green); } .prdot.merged { background: var(--violet); } .prdot.closed { background: var(--red); }
+  .prsplit > .prlist { padding: 0 8px; }
+  .prsplit > .prlist.on { color: var(--amber); background: var(--amber-soft); }
   .prmenu { padding: 0 4px; }
   .tb-more { display: none; }
 
