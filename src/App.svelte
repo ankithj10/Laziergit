@@ -5,6 +5,7 @@
   import { integrations } from './lib/stores/integrations.svelte';
   import CommandDialog from './lib/ui/CommandDialog.svelte';
   import { historyCache } from './lib/stores/historyCache';
+  import { AutoFetcher, FETCH_TICK_MS } from './lib/stores/autoFetch';
   import { ipc } from './lib/ipc';
   import { contextOf, dispatchKey, keymap, registerAction, trackFocus } from './lib/keymap/actions.svelte';
   import { focusList, leaveFilter, navigate, trackNavigation } from './lib/keymap/navigate';
@@ -111,32 +112,24 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     void repo.remotes;
     void integrations.loadHosting();
   });
-  // Auto-fetch: one quiet fetch shortly after a repository opens, then one per interval while the window is visible.
-  // The inputs go through $derived so the timer restarts only when their values change: a fetch replaces
-  // `repo.status` with a new object, which would otherwise re-run this effect and restart the 4 s delay every time.
-  const fetchRoot = $derived(repo.root);
+  // Auto-fetch: the open tab once per interval while the window is visible, and the other tabs less often if enabled.
+  // A newly opened repository is fetched on the first tick after it appears.
+  const fetcher = new AutoFetcher(
+    (root) => repo.canAutoFetch(root),
+    (root, active) => (active ? repo.autoFetch() : repo.fetchInBackground(root)),
+  );
+  // The inputs go through $derived so the timer restarts only when their values change.
   const fetchOn = $derived(settings.data.autoFetch);
   const fetchEvery = $derived(settings.data.autoFetchInterval);
-  // The interval belongs to the setting, not the tab: switching tabs must not restart it. Each root remembers
-  // when it was last fetched, so a tab not fetched within the interval gets one 4 s after it becomes active.
-  const lastFetch = new Map<string, number>();
-  const runFetch = () => {
-    const root = repo.root;
-    if (!root || document.visibilityState !== 'visible') return;
-    lastFetch.set(root, Date.now());
-    void repo.autoFetch();
-  };
+  const fetchAll = $derived(settings.data.autoFetchAllTabs);
   $effect(() => {
     if (!fetchOn) return;
-    const every = setInterval(runFetch, fetchEvery * 1000);
-    return () => clearInterval(every);
-  });
-  $effect(() => {
-    if (!fetchRoot || !fetchOn) return;
-    const last = untrack(() => lastFetch.get(fetchRoot) ?? 0);
-    if (Date.now() - last < untrack(() => fetchEvery) * 1000) return;
-    const first = setTimeout(runFetch, 4000);
-    return () => clearTimeout(first);
+    const every = fetchEvery;
+    const all = fetchAll;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') fetcher.tick(repo.tabs, repo.root, every, all);
+    }, FETCH_TICK_MS);
+    return () => clearInterval(timer);
   });
   // The command log is fetched only while its panel is visible; catch up when it appears.
   $effect(() => {
@@ -312,7 +305,10 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     const track =(p: Promise<() => void>) => void p.then((u) => unlisteners.push(u));
     track(ipc.onRepoChanged((e) => {
       if (e.root === repo.root) void repo.refreshFor(e.scopes);
-      else if (!e.scopes.length || e.scopes.includes('refs') || e.scopes.includes('stash')) repo.markOutdated(e.root);
+      else if (!e.scopes.length || e.scopes.includes('refs') || e.scopes.includes('stash')) {
+        repo.markOutdated(e.root);
+        void repo.refreshCounts(e.root);
+      }
     }));
     track(ipc.onProgress((e) => {
       if (e.root === repo.root) repo.progress = e.line;

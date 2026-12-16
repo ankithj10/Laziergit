@@ -1071,19 +1071,36 @@ pub async fn fetch_remote(app: tauri::AppHandle, state: State<'_, AppState>, roo
 pub async fn auto_fetch(state: State<'_, AppState>, root: String) -> AppResult<RepoStatus> {
     let handle = state.get(&root)?;
     blocking(move || {
-        handle.repo.git().write_env(
-            handle.repo.root(),
-            ["fetch", "--all", "--no-write-fetch-head"],
-            &[
-                ("GCM_INTERACTIVE", "never"),
-                ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
-                ("GIT_HTTP_LOW_SPEED_TIME", "20"),
-            ],
-        )?;
+        handle
+            .repo
+            .git()
+            .write_env(handle.repo.root(), QUIET_FETCH_ARGS, QUIET_FETCH_ENV)?;
         handle.repo.status()
     })
     .await
 }
+
+/// `auto_fetch` for a tab that is not on screen. It reads no status and leaves successful runs out of the
+/// command log, which would otherwise fill up with other repositories' fetches.
+#[tauri::command]
+pub async fn fetch_in_background(state: State<'_, AppState>, root: String) -> AppResult<()> {
+    let handle = state.get(&root)?;
+    blocking(move || {
+        handle
+            .repo
+            .git()
+            .write_env_unlogged(handle.repo.root(), QUIET_FETCH_ARGS, QUIET_FETCH_ENV)?;
+        Ok(())
+    })
+    .await
+}
+
+const QUIET_FETCH_ARGS: [&str; 3] = ["fetch", "--all", "--no-write-fetch-head"];
+const QUIET_FETCH_ENV: &[(&str, &str)] = &[
+    ("GCM_INTERACTIVE", "never"),
+    ("GIT_HTTP_LOW_SPEED_LIMIT", "1000"),
+    ("GIT_HTTP_LOW_SPEED_TIME", "20"),
+];
 
 #[tauri::command]
 pub async fn pull_remote(

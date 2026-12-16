@@ -19,6 +19,7 @@
     "editor": { "type": "string", "pattern": "^[a-z0-9+-]{1,30}$" },
     "showPrState": { "type": "boolean" },
     "autoFetch": { "type": "boolean" },
+    "autoFetchAllTabs": { "type": "boolean" },
     "autoFetchInterval": { "enum": [60, 180, 300, 900] },
     "themeColors": { "type": "object", "additionalProperties": { "type": "string" } },
     "authorColors": { "type": "object", "additionalProperties": { "type": "string" } },

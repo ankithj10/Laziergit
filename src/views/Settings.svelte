@@ -402,6 +402,10 @@
             <span><span class="t">{t('settings.autoFetch')}{#if settings.locked('autoFetch')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.autoFetch.note')}</span></span>
             <span class="c">{@render toggle(settings.data.autoFetch, (v) => settings.update({ autoFetch: v }), settings.locked('autoFetch'))}</span>
           </label>
+          <label class="set" class:mod={isMod('autoFetchAllTabs')}>
+            <span><span class="t">{t('settings.autoFetchAllTabs')}{#if settings.locked('autoFetchAllTabs')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.autoFetchAllTabs.note')}</span></span>
+            <span class="c">{@render toggle(settings.data.autoFetchAllTabs, (v) => settings.update({ autoFetchAllTabs: v }), !settings.data.autoFetch || settings.locked('autoFetchAllTabs'))}</span>
+          </label>
           <label class="set" class:mod={isMod('autoFetchInterval')}>
             <span class="t">{t('settings.autoFetchInterval')}{#if settings.locked('autoFetchInterval')}<span class="pill">set by file</span>{/if}</span>
             <select class="c" value={settings.data.autoFetchInterval} disabled={!settings.data.autoFetch || settings.locked('autoFetchInterval')} onchange={(e) => settings.update({ autoFetchInterval: Number(e.currentTarget.value) })}>

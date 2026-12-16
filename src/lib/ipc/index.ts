@@ -166,6 +166,8 @@ export const ipc = {
   reflog: (root: string, limit: number) => invoke<ReflogEntry[]>('get_reflog', { root, limit }),
   /** Quiet background fetch (no credential prompt); resolves with fresh status. */
   autoFetch: (root: string) => invoke<RepoStatus>('auto_fetch', { root }),
+  /** The same fetch for a tab that is not on screen: no status, and only a failure reaches the command log. */
+  fetchInBackground: (root: string) => invoke<void>('fetch_in_background', { root }),
   undoState: (root: string) => invoke<UndoState>('undo_state', { root }),
   /** Git version in use and the time of the last fetch (seconds since the epoch), for the status bar. */
   repoMeta: (root: string) => invoke<RepoMeta>('repo_meta', { root }),

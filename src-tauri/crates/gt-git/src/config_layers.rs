@@ -46,6 +46,7 @@ const KEYS: &[(&str, Kind)] = &[
     ("editor", Kind::Str),
     ("showPrState", Kind::Bool),
     ("autoFetch", Kind::Bool),
+    ("autoFetchAllTabs", Kind::Bool),
     ("autoFetchInterval", Kind::Int),
     ("themeColors", Kind::Table),
     ("authorColors", Kind::Table),

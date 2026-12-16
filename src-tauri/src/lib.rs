@@ -172,6 +172,7 @@ pub fn run() {
             commands::reset_to,
             commands::fetch_remote,
             commands::auto_fetch,
+            commands::fetch_in_background,
             commands::pull_remote,
             commands::push_remote,
             commands::cancel_op,

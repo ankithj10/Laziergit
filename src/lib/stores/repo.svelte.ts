@@ -48,6 +48,11 @@ interface TabSnapshot {
   bisect: BisectState | null;
 }
 
+export interface SyncCounts {
+  ahead: number;
+  behind: number;
+}
+
 /** The checked-out branch or its tip changed, or an operation started or ended. */
 function headMoved(prev: RepoStatus, next: RepoStatus): boolean {
   return prev.branch.oid !== next.branch.oid || prev.branch.head !== next.branch.head || prev.operation !== next.operation;
@@ -106,9 +111,10 @@ class RepoStore {
   baseMark = $state<{ root: string; oid: string; subject: string } | null>(null);
   /** Bumped after each background fetch, so the status bar re-reads when the repository last fetched. */
   fetchRev = $state(0);
-  /** Why the last background fetch failed (shown as a tooltip); null after a good one. */
-  autoFetchError = $state<string | null>(null);
-  private autoFetching = false;
+  /** Why a tab's last background fetch failed; no entry after a good one. */
+  private fetchErrors = $state<Record<string, string>>({});
+  /** Ahead/behind of the checked-out branch for tabs that are not on screen, shown on the tab. */
+  private counts = $state<Record<string, SyncCounts>>({});
   private snapshots = new Map<string, TabSnapshot>();
   /** Background tabs whose cached lists are behind the repository; reloaded when the tab is shown again. */
   private outdated = new Set<string>();
@@ -121,6 +127,11 @@ class RepoStore {
 
   get root() {
     return this.status?.root ?? null;
+  }
+
+  /** Why the open tab's last background fetch failed (shown as a tooltip), or null. */
+  get autoFetchError() {
+    return (this.root && this.fetchErrors[this.root]) || null;
   }
 
   notify(msg: string) {
@@ -154,6 +165,7 @@ class RepoStore {
       // The user changed tabs while this ran: the result belongs to the tab they left.
       if (guard === undefined && this.root !== from) {
         this.outdated.add(next.root);
+        this.setCounts(next.root, next.branch);
         return true;
       }
       const prev = this.status;
@@ -197,6 +209,7 @@ class RepoStore {
     if (await this.run(() => (known ? ipc.getStatus(path) : ipc.openRepo(path)), guard)) this.remember(this.status!.root);
     else if (this.stale) {
       this.remember(this.stale.root);
+      this.setCounts(this.stale.root, this.stale.branch);
       this.stale = null;
     } else if (this.lastKind === 'NotARepo') this.notARepo = path;
   }
@@ -207,8 +220,30 @@ class RepoStore {
     return b ? (b.head ?? b.oid?.slice(0, 7) ?? '') : '';
   }
 
+  /** Commits to push and pull on a tab's checked-out branch; zeros when unknown. */
+  syncOf(root: string): SyncCounts {
+    const c = root === this.root ? this.status?.branch : this.counts[root];
+    return { ahead: c?.ahead ?? 0, behind: c?.behind ?? 0 };
+  }
+
+  private setCounts(root: string, { ahead, behind }: SyncCounts) {
+    if (this.tabs.includes(root)) this.counts[root] = { ahead, behind };
+  }
+
+  /** Re-read a background tab's counts. Lists branches rather than running `status`, which scans the worktree. */
+  async refreshCounts(root: string) {
+    try {
+      const current = (await ipc.branches(root)).find((b) => b.current);
+      // The tab on screen reads its live status instead.
+      if (root !== this.root) this.setCounts(root, current ?? { ahead: 0, behind: 0 });
+    } catch {
+      /* keep the last known counts */
+    }
+  }
+
   private saveSnapshot() {
     if (!this.status || !this.tabs.includes(this.status.root)) return;
+    this.setCounts(this.status.root, this.status.branch);
     this.snapshots.set(this.status.root, {
       status: this.status,
       branches: this.branches,
@@ -252,11 +287,24 @@ class RepoStore {
     else if (!sameJson(v, current())) apply(v);
   }
 
-  private reloadLists() {
-    void this.refreshBranches();
+  /** What History shows of the branches: a change here means its rows are stale. */
+  private branchSignature() {
+    return JSON.stringify(this.branches.map((b) => [b.name, b.ahead, b.behind, b.subject]));
+  }
+
+  /** Reload a tab that changed in the background; History's cached rows are reloaded only if a branch moved. */
+  private async reloadOutdated(root: string) {
+    const before = this.branchSignature();
     void this.refreshStashesAndTags();
     void this.refreshUndoState();
     void this.refreshBisect();
+    try {
+      await this.refreshBranches();
+    } catch {
+      this.markOutdated(root);
+      return;
+    }
+    if (root === this.root && this.branchSignature() !== before) this.historyRev++;
   }
 
   /** Check a cached tab against the repository: one `status`, and the full refresh only if HEAD or an operation moved. */
@@ -306,7 +354,7 @@ class RepoStore {
     this.notARepo = null;
     this.statusRev++;
     this.remember(root);
-    if (this.outdated.delete(root)) this.reloadLists();
+    if (this.outdated.delete(root)) void this.reloadOutdated(root);
     await this.revalidate(root, seq);
   }
 
@@ -325,6 +373,8 @@ class RepoStore {
     this.tabs = this.tabs.filter((t) => t !== root);
     this.snapshots.delete(root);
     this.outdated.delete(root);
+    delete this.fetchErrors[root];
+    delete this.counts[root];
     historyCache.delete(root);
     try {
       await ipc.closeRepo(root);
@@ -1136,29 +1186,48 @@ class RepoStore {
     }
   }
 
-  /** Quiet background fetch: no spinner, toast or error banner. Skipped while anything else is running. */
+  /** Whether a background fetch may start: nothing else is running and the repository is not mid-operation. */
+  canAutoFetch(root: string): boolean {
+    if (this.busy || this.syncing) return false;
+    if (root === this.root) return !this.status?.operation && this.remotes.length > 0;
+    // A background tab's lists may not have loaded, so its remotes are not checked: with none, fetch does nothing.
+    return !this.snapshots.get(root)?.status.operation;
+  }
+
+  /** Fetch a tab that is not on screen. The watcher marks it outdated if anything arrived. */
+  async fetchInBackground(root: string) {
+    try {
+      await ipc.fetchInBackground(root);
+      delete this.fetchErrors[root];
+    } catch (e) {
+      if (this.tabs.includes(root)) this.fetchErrors[root] = errorMessage(e);
+    }
+    await this.refreshCounts(root);
+  }
+
+  /** Quiet fetch of the open tab: no spinner, toast or error banner. */
   async autoFetch() {
     const root = this.root;
-    if (!root || this.autoFetching || this.busy || this.syncing || this.status?.operation || !this.remotes.length) return;
-    this.autoFetching = true;
+    if (!root) return;
     try {
-      const sig = () => JSON.stringify(this.branches.map((b) => [b.name, b.ahead, b.behind, b.subject]));
-      const before = sig();
+      const before = this.branchSignature();
       const next = await ipc.autoFetch(root);
-      if (root !== this.root) return this.markOutdated(root);
-      this.autoFetchError = null;
+      if (root !== this.root) {
+        this.setCounts(root, next.branch);
+        return this.markOutdated(root);
+      }
+      delete this.fetchErrors[root];
       // Swap in new objects only when something differs: a fresh-but-equal status or branch list would still
       // re-render the sidebar and make open diffs, the status bar and the time machine reload for nothing.
       const statusChanged = !sameJson(next, this.status);
       if (statusChanged) this.status = next;
       await this.refreshBranches();
       // Only reload the history list (and lose its scroll position) when the fetch changed something visible.
-      if (sig() !== before) this.historyRev++;
+      if (this.branchSignature() !== before) this.historyRev++;
       if (statusChanged) this.statusRev++;
     } catch (e) {
-      this.autoFetchError = errorMessage(e);
+      if (this.tabs.includes(root)) this.fetchErrors[root] = errorMessage(e);
     } finally {
-      this.autoFetching = false;
       this.fetchRev++;
     }
   }

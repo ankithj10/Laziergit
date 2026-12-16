@@ -156,6 +156,33 @@ impl Git {
         }
     }
 
+    /// Like [`Git::write_env`], but only a failed run is added to the command log.
+    pub fn write_env_unlogged<I, S>(&self, cwd: &Path, args: I, env: &[(&str, &str)]) -> AppResult<Output>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let args: Vec<_> = args.into_iter().collect();
+        let started = Instant::now();
+        let mut cmd = self.command(cwd, &args, false);
+        cmd.envs(env.iter().copied());
+        let o = cmd.output().map_err(|e| {
+            self.record(&args, cwd, started, None, &e.to_string());
+            Self::spawn_error(cwd, &e)
+        })?;
+        let stderr = String::from_utf8_lossy(&o.stderr).into_owned();
+        let code = o.status.code().unwrap_or(-1);
+        if code != 0 {
+            self.record(&args, cwd, started, Some(code), &stderr);
+            return Err(AppError::from_stderr(&stderr));
+        }
+        Ok(Output {
+            stdout: o.stdout,
+            stderr,
+            code,
+        })
+    }
+
     fn run_checked<I, S>(&self, cwd: &Path, args: I, background: bool) -> AppResult<Output>
     where
         I: IntoIterator<Item = S>,

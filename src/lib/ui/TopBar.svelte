@@ -173,9 +173,16 @@
     <div class="rtabs" class:sorting={!!dragging} role="tablist" aria-label={t('top.repos')} bind:this={strip}>
       {#each repo.tabs as root (root)}
         {@const on = root === repo.root}
+        {@const sync = repo.syncOf(root)}
         <div class="rt" class:on role="presentation" animate:flip={{ duration: 150 }}>
           <button role="tab" aria-selected={on} title={root} onclick={() => repo.activate(root)} onpointerdown={(e) => startTabDrag(e, root)}>
             <span class="nm">{label(root)}</span>
+            {#if sync.ahead || sync.behind}
+              <span class="ct">
+                {#if sync.behind}<span class="dn" title={t('top.toPull', { n: sync.behind })}><Icon name="down" size={11} />{sync.behind}</span>{/if}
+                {#if sync.ahead}<span class="up" title={t('top.toPush', { n: sync.ahead })}><Icon name="up" size={11} />{sync.ahead}</span>{/if}
+              </span>
+            {/if}
           </button>
           <button class="x" aria-label={t('top.closeTab', { name: label(root) })} title={t('top.closeTab', { name: label(root) })} onclick={() => repo.closeTab(root)}><Icon name="x" size={12} /></button>
         </div>
@@ -266,6 +273,9 @@
   .rt > button[role=tab] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 4px 0 12px; font-weight: 500; }
   .sorting, .sorting button { cursor: grabbing; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ct { display: flex; gap: 6px; flex: none; margin-left: auto; font: 600 11px var(--mono); }
+  .ct span { display: flex; align-items: center; gap: 1px; }
+  .ct .up { color: var(--amber); } .ct .dn { color: var(--cyan); }
   .x { width: 20px; height: 20px; padding: 0; margin-right: 6px; border-radius: 4px; display: grid; place-items: center; color: var(--faint); opacity: 0; flex: none; }
   .rt:hover .x, .rt.on .x, .x:focus-visible { opacity: 1; }
   .x:hover { background: var(--hover); color: var(--ink); }

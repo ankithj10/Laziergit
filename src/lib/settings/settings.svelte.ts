@@ -36,6 +36,8 @@ export interface SettingsData {
   showPrState: boolean;
   /** Fetch all remotes in the background (like lazygit's git.autoFetch). */
   autoFetch: boolean;
+  /** Also fetch the open tabs that are not on screen. Only applies while `autoFetch` is on. */
+  autoFetchAllTabs: boolean;
   /** Seconds between background fetches. */
   autoFetchInterval: number;
   themeColors: Partial<Record<ThemeToken, string>>;
@@ -55,6 +57,7 @@ export const DEFAULTS: SettingsData = {
   editor: 'default',
   showPrState: false,
   autoFetch: true,
+  autoFetchAllTabs: false,
   autoFetchInterval: 60,
   themeColors: {},
   authorColors: {},
@@ -82,6 +85,7 @@ export function parseSettings(raw: string | null): SettingsData {
     if (typeof v.editor === 'string' && /^[a-z0-9+-]{1,30}$/.test(v.editor)) out.editor = v.editor;
     if (typeof v.showPrState === 'boolean') out.showPrState = v.showPrState;
     if (typeof v.autoFetch === 'boolean') out.autoFetch = v.autoFetch;
+    if (typeof v.autoFetchAllTabs === 'boolean') out.autoFetchAllTabs = v.autoFetchAllTabs;
     if (typeof v.autoFetchInterval === 'number' && AUTO_FETCH_CHOICES.includes(v.autoFetchInterval)) out.autoFetchInterval = v.autoFetchInterval;
     out.themeColors = parseThemeColors(v.themeColors);
     out.authorColors = parseAuthorColors(v.authorColors);
