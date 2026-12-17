@@ -5,9 +5,9 @@ use crate::state::{AppState, RepoHandle};
 use gt_core::{
     AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
     CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
-    HunkSelection, OpProgress, OrphanBranch, PrBody, PrBranch, PrDetails, PrInbox, PrState, PrWaitingReport, ReflogEntry,
-    RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem,
-    UndoState, UpdateInfo, Worktree,
+    HunkSelection, OpProgress, OrphanBranch, PrBody, PrBranch, PrDetails, PrInbox, PrState, PrWaitingReport,
+    ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule,
+    TagEntry, TodoItem, UndoState, UpdateInfo, Worktree,
 };
 use gt_git::OpControl;
 use std::collections::HashMap;

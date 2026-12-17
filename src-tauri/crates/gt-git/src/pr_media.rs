@@ -96,8 +96,8 @@ impl Repo {
         let info = self
             .remote_links(&remote)
             .ok_or_else(|| AppError::InvalidArgument("unknown remote".into()))?;
-        let provider = Provider::from_id(&info.provider)
-            .ok_or_else(|| AppError::InvalidArgument("unsupported host".into()))?;
+        let provider =
+            Provider::from_id(&info.provider).ok_or_else(|| AppError::InvalidArgument("unsupported host".into()))?;
         Ok((provider, info.repo_url))
     }
 
@@ -107,7 +107,17 @@ impl Repo {
             Provider::Azure => {
                 // The list cuts descriptions short, which can cut an image link in half.
                 let id = number.to_string();
-                let args = ["repos", "pr", "show", "--id", id.as_str(), "--detect", "true", "--output", "json"];
+                let args = [
+                    "repos",
+                    "pr",
+                    "show",
+                    "--id",
+                    id.as_str(),
+                    "--detect",
+                    "true",
+                    "--output",
+                    "json",
+                ];
                 let v = json(&self.run_cli_checked(az(), &args, TIMEOUT).map_err(failed)?)?;
                 Ok(PrBody {
                     description: v["description"].as_str().unwrap_or_default().to_string(),
@@ -162,15 +172,19 @@ impl Repo {
             "--output-file",
             out.as_str(),
         ];
-        let result = self.run_cli_checked(az(), &args, TIMEOUT).map_err(failed).and_then(|_| {
-            let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-            if size == 0 || size > MAX_IMAGE {
-                return Err(AppError::Unknown("the image is empty or larger than 10 MB".into()));
-            }
-            let bytes = std::fs::read(&file).map_err(|e| AppError::Unknown(e.to_string()))?;
-            let mime = image_mime(&bytes).ok_or_else(|| AppError::Unknown("the attachment is not an image".into()))?;
-            Ok(format!("data:{mime};base64,{}", base64(&bytes)))
-        });
+        let result = self
+            .run_cli_checked(az(), &args, TIMEOUT)
+            .map_err(failed)
+            .and_then(|_| {
+                let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+                if size == 0 || size > MAX_IMAGE {
+                    return Err(AppError::Unknown("the image is empty or larger than 10 MB".into()));
+                }
+                let bytes = std::fs::read(&file).map_err(|e| AppError::Unknown(e.to_string()))?;
+                let mime =
+                    image_mime(&bytes).ok_or_else(|| AppError::Unknown("the attachment is not an image".into()))?;
+                Ok(format!("data:{mime};base64,{}", base64(&bytes)))
+            });
         let _ = std::fs::remove_file(&file);
         result
     }
@@ -183,7 +197,8 @@ mod tests {
     #[test]
     fn only_attachments_of_the_same_organization_are_fetched() {
         let repo = "https://dev.azure.com/Org/Proj/_git/repo";
-        let ok = "https://dev.azure.com/org/Proj/_apis/git/repositories/ab-1/pullRequests/3/attachments/image%20(2).png";
+        let ok =
+            "https://dev.azure.com/org/Proj/_apis/git/repositories/ab-1/pullRequests/3/attachments/image%20(2).png";
         assert!(azure_attachment(repo, ok));
         assert!(azure_attachment("https://org.visualstudio.com/p/_git/r", ok));
         for bad in [
