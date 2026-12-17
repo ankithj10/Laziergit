@@ -228,10 +228,9 @@
           <Icon name="chev" size={13} class="chev" />
         </button>
         <div class="sync" class:pulling={repo.syncing === 'pull'} role="group" aria-label={t('top.sync')}>
-          <div class="cap" role="status" class:busy={!!repo.syncing} title={b.upstream ?? t('top.noUpstream')}>
-            {#if repo.syncing}
-              <span class="g work"><Spinner size={14} />{t('top.working', { op: repo.syncing === 'fetch' ? t('top.fetch') : repo.syncing === 'pull' ? t('top.pull') : t('top.push') })}</span>
-            {:else if !b.upstream}
+          <!-- The capsule keeps showing branch state while an op runs; only the running button spins. -->
+          <div class="cap" role="status" title={b.upstream ?? t('top.noUpstream')}>
+            {#if !b.upstream}
               <span class="no">{t('top.noUpstreamShort')}</span>
             {:else if b.ahead || b.behind}
               {#if b.behind}<span class="dn" title={t('top.toPull', { n: b.behind })}><Icon name="down" size={12} />{b.behind}</span>{/if}
@@ -326,7 +325,7 @@
   .cap span { display: flex; align-items: center; gap: 3px; }
   .cap .up { color: var(--amber); } .cap .dn { color: var(--cyan); }
   .cap .g, .cap .no { font-family: var(--ui); font-weight: 500; gap: 5px; }
-  .cap .ok { color: var(--green); } .cap .no { color: var(--red); } .cap .work { color: var(--op); }
+  .cap .ok { color: var(--green); } .cap .no { color: var(--red); }
   .acts > button.go { color: var(--ink); font-weight: 650; background: var(--hover); }
   .acts > button.go.up :global(.ic) { color: var(--amber); }
   .acts > button.go.dn :global(.ic) { color: var(--cyan); }

@@ -2,6 +2,7 @@
   import { t } from '../i18n';
   import { isValidRefName } from '../refname';
   import { repo } from '../stores/repo.svelte';
+  import { branchPrefixes } from '../stores/branchPrefixes.svelte';
   import Dialog from './Dialog.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -21,8 +22,35 @@
       if (i > 0) n.set(b.name.slice(0, i + 1), (n.get(b.name.slice(0, i + 1)) ?? 0) + 1);
     }
     const found = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p).slice(0, 5);
-    return found.length ? found : ['feature/', 'fix/'];
+    const custom = branchPrefixes.list;
+    const rest = found.filter((p) => !custom.includes(p));
+    const all = [...custom, ...rest];
+    return all.length ? all : ['feature/', 'fix/'];
   });
+
+  let adding = $state(false);
+  let newPrefix = $state('');
+
+  function addPrefix() {
+    if (branchPrefixes.add(newPrefix)) {
+      newPrefix = '';
+      adding = false;
+      field_?.focus();
+    }
+  }
+
+  function prefixKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addPrefix();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      adding = false;
+      newPrefix = '';
+      field_?.focus();
+    }
+  }
 
   const trimmed = $derived(name.trim());
   const error = $derived.by(() => {
@@ -68,9 +96,16 @@
   <div>
     <div class="lbl">{t('nb.prefix')}</div>
     <div class="chips">
-      {#each prefixes as p}
-        <button type="button" class="chip" class:on={name.startsWith(p)} onclick={() => togglePrefix(p)}>{p}</button>
+      {#each prefixes as p (p)}
+        <span class="pfx">
+          <button type="button" class="chip" class:on={name.startsWith(p)} onclick={() => togglePrefix(p)}>{p}</button>{#if branchPrefixes.list.includes(p)}<button type="button" class="chip x" aria-label={t('nb.removePrefix', { name: p })} onclick={() => branchPrefixes.remove(p)}>×</button>{/if}
+        </span>
       {/each}
+      {#if adding}
+        <input class="pin" use:focus bind:value={newPrefix} onkeydown={prefixKey} onblur={() => { if (!newPrefix.trim()) adding = false; }} placeholder={t('nb.prefixPh')} aria-label={t('nb.addPrefix')} spellcheck="false" autocomplete="off" />
+      {:else}
+        <button type="button" class="chip" title={t('nb.addPrefix')} aria-label={t('nb.addPrefix')} onclick={() => (adding = true)}>+</button>
+      {/if}
     </div>
   </div>
   <div class="base">
@@ -83,3 +118,10 @@
     <span><kbd>esc</kbd> {t('dlg.cancel')}</span>
   {/snippet}
 </Dialog>
+
+<style>
+    .pfx { display: inline-flex; }
+  .pfx :global(.chip:first-child:not(:last-child)) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .pfx :global(.chip.x) { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 3px 6px; }
+  .pin { width: 110px; font: 11.5px var(--mono); padding: 3px 8px; }
+</style>

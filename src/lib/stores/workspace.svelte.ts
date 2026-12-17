@@ -34,10 +34,10 @@ export function limitsFor(width: number, height: number, snap = true): Limits {
 }
 
 export const DEFAULT_LAYOUT: Layout = {
-  branches: { x: 0, y: 0, w: 0.2, h: 0.5 },
-  files: { x: 0, y: 0.5, w: 0.2, h: 0.5 },
-  commits: { x: 0.2, y: 0, w: 0.34, h: 1 },
-  diff: { x: 0.54, y: 0, w: 0.46, h: 1 },
+  branches: { x: 0, y: 0, w: 0.3, h: 0.5 },
+  files: { x: 0.3, y: 0, w: 0.3, h: 0.5 },
+  commits: { x: 0, y: 0.5, w: 0.6, h: 0.5 },
+  diff: { x: 0.6, y: 0, w: 0.4, h: 1 },
 };
 
 const round = (v: number) => Math.round(v * 1e5) / 1e5;
