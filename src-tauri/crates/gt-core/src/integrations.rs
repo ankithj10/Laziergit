@@ -188,6 +188,8 @@ pub struct PrReviewer {
     pub name: String,
     /// `approved`, `changes` or `pending`.
     pub status: String,
+    /// Azure DevOps only: the pull request cannot complete without this reviewer.
+    pub required: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
@@ -228,6 +230,8 @@ pub struct PullRequest {
     /// How the signed-in user relates to it.
     pub mine: bool,
     pub review_requested: bool,
+    /// The user's review is required, not optional. Always true on GitHub, which does not say.
+    pub review_required: bool,
     pub assigned: bool,
     pub mentioned: bool,
 }

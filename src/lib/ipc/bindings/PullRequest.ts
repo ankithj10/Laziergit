@@ -29,4 +29,8 @@ review: string, checks: PrChecks | null, conflicts: boolean, additions: number |
 /**
  * How the signed-in user relates to it.
  */
-mine: boolean, review_requested: boolean, assigned: boolean, mentioned: boolean, };
+mine: boolean, review_requested: boolean, 
+/**
+ * The user's review is required, not optional. Always true on GitHub, which does not say.
+ */
+review_required: boolean, assigned: boolean, mentioned: boolean, };

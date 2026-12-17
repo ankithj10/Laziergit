@@ -87,6 +87,7 @@ fn gh_reviewers(p: &Value) -> Vec<PrReviewer> {
             out.push(PrReviewer {
                 name,
                 status: status.into(),
+                required: false,
             });
         }
     }
@@ -100,6 +101,7 @@ fn gh_reviewers(p: &Value) -> Vec<PrReviewer> {
         out.push(PrReviewer {
             name,
             status: "pending".into(),
+            required: false,
         });
     }
     out
@@ -140,6 +142,7 @@ pub fn parse_gh(raw: &str) -> AppResult<Vec<PullRequest>> {
                 additions: count(p, "additions"),
                 deletions: count(p, "deletions"),
                 files: count(p, "changedFiles"),
+                review_required: true,
                 ..Default::default()
             })
         })
@@ -228,7 +231,7 @@ pub fn pr_waiting(repos: &[(String, &Repo)]) -> PrWaitingReport {
                     root: root.clone(),
                     items: items
                         .into_iter()
-                        .filter(|p| p.review_requested && !p.draft)
+                        .filter(|p| p.review_requested && p.review_required && !p.draft)
                         .map(|p| PrRef {
                             url: p.url,
                             updated: p.updated,
@@ -282,7 +285,7 @@ pub fn parse_az(raw: &str, repo_url: &str, me: &str) -> AppResult<Vec<PullReques
             };
             let author = p.get("createdBy").cloned().unwrap_or_default();
             let mine = is_me(&author);
-            let (mut assigned, mut waiting) = (false, false);
+            let (mut assigned, mut waiting, mut needed) = (false, false, false);
             let (mut approvals, mut blockers) = (0, 0);
             let reviewers = list(p, "reviewers")
                 .iter()
@@ -291,6 +294,7 @@ pub fn parse_az(raw: &str, repo_url: &str, me: &str) -> AppResult<Vec<PullReques
                     if is_me(r) {
                         assigned = true;
                         waiting = vote == 0;
+                        needed = flag(r, "isRequired");
                     }
                     let status = if vote > 0 {
                         approvals += 1;
@@ -304,6 +308,7 @@ pub fn parse_az(raw: &str, repo_url: &str, me: &str) -> AppResult<Vec<PullReques
                     PrReviewer {
                         name: text(r, "displayName"),
                         status: status.into(),
+                        required: flag(r, "isRequired"),
                     }
                 })
                 .collect();
@@ -337,6 +342,7 @@ pub fn parse_az(raw: &str, repo_url: &str, me: &str) -> AppResult<Vec<PullReques
                 mine,
                 assigned,
                 review_requested: waiting && !mine && state == "OPEN",
+                review_required: needed,
                 ..Default::default()
             })
         })

@@ -21,7 +21,7 @@ export async function sampleInbox(root: string, state: string): Promise<PrInbox>
     number: i + 1, title: `Sample: ${head}`, url: `${info.repo_url}/${path}/${i + 1}`, state: 'OPEN', draft: false, author: 'sample',
     head, base: 'main', fork: false, updated: new Date(Date.now() - i * 3_600_000).toISOString(),
     description: 'Made-up pull request for testing. Its page does not exist on the host.', reviewers: [], review: '', checks: null,
-    conflicts: false, additions: null, deletions: null, files: null, mine: false, review_requested: false, assigned: false, mentioned: false,
+    conflicts: false, additions: null, deletions: null, files: null, mine: false, review_requested: false, review_required: true, assigned: false, mentioned: false,
     ...parts[i % parts.length],
   }));
   return { provider: info.provider, items };

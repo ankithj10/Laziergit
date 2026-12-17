@@ -158,10 +158,10 @@ export function install() {
           const pr = (number: number, title: string, head: string, author: string, over: object) => ({
             number, title, head, author, base: 'main', url: `https://github.com/ankith/lazier-git/pull/${number}`, state: 'OPEN', draft: false, fork: false,
             updated: new Date((NOW - (60 - number) * H) * 1000).toISOString(), description: 'Adds warning and severe levels to frost alerts, with a configurable threshold per station.', reviewers: [], review: '', checks: { passed: 6, failed: 0, running: 0 },
-            conflicts: false, additions: 184, deletions: 32, files: 7, mine: false, review_requested: false, assigned: false, mentioned: false, ...over,
+            conflicts: false, additions: 184, deletions: 32, files: 7, mine: false, review_requested: false, review_required: true, assigned: false, mentioned: false, ...over,
           });
           return { provider: 'github', items: [
-            pr(57, 'Frost alerts: severity levels', 'feature/alerts', 'priya', { review_requested: true, reviewers: [{ name: 'ankith', status: 'pending' }, { name: 'marcus', status: 'approved' }] }),
+            pr(57, 'Frost alerts: severity levels', 'feature/alerts', 'priya', { review_requested: true, reviewers: [{ name: 'ankith', status: 'pending', required: true }, { name: 'marcus', status: 'approved', required: false }] }),
             pr(55, 'Store readings in UTC', 'fix/timezone-drift', 'marcus', { review_requested: true, assigned: true, checks: { passed: 5, failed: 1, running: 0 } }),
             pr(58, 'Metric toggle in settings', 'feature/metric-toggle', 'ankith', { mine: true, checks: { passed: 3, failed: 0, running: 3 } }),
             pr(52, 'Cache station responses so the dashboard stays responsive on slow links', 'perf/response-cache', 'ankith', { mine: true, review: 'approved' }),

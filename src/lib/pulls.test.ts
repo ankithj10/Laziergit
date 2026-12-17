@@ -5,7 +5,7 @@ import { addDetails, dedupe, groupPulls, keepDetails, matchesFilter, savedRow, w
 const pr = (number: number, over: Partial<PullRequest> = {}): PullRequest => ({
   number, title: `t${number}`, url: `https://h/pull/${number}`, state: 'OPEN', draft: false, author: 'a', head: 'h', base: 'main', fork: false,
   updated: `2026-01-0${number}T00:00:00Z`, description: '', reviewers: [], review: '', checks: null, conflicts: false,
-  additions: null, deletions: null, files: null, mine: false, review_requested: false, assigned: false, mentioned: false, ...over,
+  additions: null, deletions: null, files: null, mine: false, review_requested: false, review_required: true, assigned: false, mentioned: false, ...over,
 });
 
 describe('pull request inbox', () => {
@@ -43,7 +43,7 @@ describe('background refresh', () => {
   });
 
   it('saves rows without descriptions or reviewer names', () => {
-    const row = savedRow(pr(1, { description: 'private', reviewers: [{ name: 'bo', status: 'pending' }] }));
+    const row = savedRow(pr(1, { description: 'private', reviewers: [{ name: 'bo', status: 'pending', required: true }] }));
     expect([row.title, row.description, row.reviewers]).toEqual(['t1', '', []]);
   });
 

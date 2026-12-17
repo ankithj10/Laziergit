@@ -42,8 +42,8 @@ export function dedupe<T extends PullRequest>(items: T[]): T[] {
 
 export const searchText = (p: PullRequest) => `#${p.number} ${p.title} ${p.author} ${p.head}`;
 
-/** Waiting on the user's review: what the toolbar badge counts. */
-export const isWaiting = (p: PullRequest) => p.review_requested && !p.draft;
+/** Waiting on the user's required review: what the toolbar badge counts. */
+export const isWaiting = (p: PullRequest) => p.review_requested && p.review_required && !p.draft;
 
 /** A fresh listing, keeping the details already loaded until the new ones arrive. */
 export function keepDetails<T extends PullRequest>(items: T[], old: T[]): T[] {

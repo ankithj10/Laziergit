@@ -7,4 +7,8 @@ export type PrReviewer = { name: string,
 /**
  * `approved`, `changes` or `pending`.
  */
-status: string, };
+status: string, 
+/**
+ * Azure DevOps only: the pull request cannot complete without this reviewer.
+ */
+required: boolean, };

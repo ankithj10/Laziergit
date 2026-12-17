@@ -257,7 +257,7 @@
               {#each p.reviewers as r (r.name)}
                 <dd class="reviewer">
                   <span class="av" style:background={avatarColor(r.name)} aria-hidden="true">{initials(r.name)}</span>
-                  <span><span>{r.name}</span><span class="verdict {r.status === 'approved' ? 'good' : r.status === 'changes' ? 'bad' : 'faint'}">{t(r.status === 'approved' ? 'pr.approved' : r.status === 'changes' ? 'pr.changes' : 'pr.pending')}</span></span>
+                  <span><span>{r.name}</span><span class="verdict {r.status === 'approved' ? 'good' : r.status === 'changes' ? 'bad' : 'faint'}">{t(r.status === 'approved' ? 'pr.approved' : r.status === 'changes' ? 'pr.changes' : 'pr.pending')}{#if p.provider === 'azure'} · {t(r.required ? 'pr.required' : 'pr.optional')}{/if}</span></span>
                 </dd>
               {/each}
             </div>
@@ -284,7 +284,7 @@
   .n { font: 600 10.5px var(--mono); color: var(--faint); }
   .opt.on .n { color: var(--amber); }
   .seg { align-self: flex-start; }
-  .middle { width: 460px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+  .middle { width: 560px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
   header { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   header .field { flex: 1; min-width: 0; }
   .age-note { padding: 6px 14px; border-top: 1px solid var(--line); font: 10.5px var(--mono); color: var(--faint); }
