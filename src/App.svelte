@@ -6,6 +6,7 @@
   import CommandDialog from './lib/ui/CommandDialog.svelte';
   import { historyCache } from './lib/stores/historyCache';
   import { AutoFetcher, FETCH_TICK_MS } from './lib/stores/autoFetch';
+  import { PrWatch } from './lib/stores/prWatch';
   import { ipc } from './lib/ipc';
   import { contextOf, dispatchKey, keymap, registerAction, trackFocus } from './lib/keymap/actions.svelte';
   import { focusList, leaveFilter, navigate, trackNavigation } from './lib/keymap/navigate';
@@ -112,6 +113,22 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
     void repo.remotes;
     void settings.data.showPrState;
     untrack(() => void pulls.detect());
+  });
+  // The pull request badge: check review requests in the background, when turned on.
+  const prWatch = new PrWatch((roots) => pulls.watch(roots));
+  const prWatchOn = $derived(!import.meta.env.DEV && settings.data.showPrState && settings.data.prAutoRefresh); // TEMP: DEV lists samples
+  $effect(() => {
+    if (!prWatchOn) return;
+    const run = (returned: boolean) => {
+      if (document.visibilityState === 'visible') prWatch.tick([...repo.tabs], returned);
+    };
+    const onFocus = () => run(true);
+    const timer = setInterval(() => run(false), FETCH_TICK_MS);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
   });
   // Resolve hosting links ahead of time so the hosting dropdown opens without waiting on git.
   $effect(() => {

@@ -240,6 +240,52 @@ pub struct PrInbox {
     pub items: Vec<PullRequest>,
 }
 
+/// The slower-to-list parts of a pull request, loaded after the list itself. GitHub only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrDetails {
+    pub number: u32,
+    pub description: String,
+    pub checks: Option<PrChecks>,
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
+    pub files: Option<u32>,
+}
+
+/// One request's full description, loaded when images are shown.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrBody {
+    pub description: String,
+    /// GitHub only: addresses the description's images can be shown from.
+    pub image_links: Vec<String>,
+}
+
+/// An open, non-draft pull request waiting on the user's review.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrRef {
+    pub url: String,
+    pub updated: String,
+}
+
+/// What is waiting on the user in one repository.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrWaiting {
+    pub root: String,
+    pub items: Vec<PrRef>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct PrWaitingReport {
+    /// Only the repositories that could be checked.
+    pub repos: Vec<PrWaiting>,
+    /// A CLI call failed, so checking should back off.
+    pub failed: bool,
+}
+
 /// The local branch prepared for checking out a pull request.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "../../../src/lib/ipc/bindings/")]

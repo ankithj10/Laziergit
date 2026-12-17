@@ -355,7 +355,7 @@
           <div class="set" class:mod={isMod('diffMode')}>
             <div class="t" id="dm-lbl">{t('settings.diffMode')}</div>
             <div class="c seg" role="radiogroup" aria-labelledby="dm-lbl">
-              {#each ['unified', 'split'] as const as m}
+              {#each ['unified', 'split', 'inline'] as const as m}
                 <button role="radio" aria-checked={settings.data.diffMode === m} class:on={settings.data.diffMode === m} onclick={() => settings.update({ diffMode: m })}>{t(`settings.diffMode.${m}`)}</button>
               {/each}
             </div>
@@ -398,6 +398,14 @@
           <label class="set" class:mod={isMod('showPrState')}>
             <span><span class="t">{t('settings.prState')}</span><span class="d">{t('settings.prState.note')}</span></span>
             <span class="c">{@render toggle(settings.data.showPrState, (v) => settings.update({ showPrState: v }))}</span>
+          </label>
+          <label class="set" class:mod={isMod('prAutoRefresh')}>
+            <span><span class="t">{t('settings.prAutoRefresh')}</span><span class="d">{t('settings.prAutoRefresh.note')}</span></span>
+            <span class="c">{@render toggle(settings.data.prAutoRefresh, (v) => settings.update({ prAutoRefresh: v }), !settings.data.showPrState)}</span>
+          </label>
+          <label class="set" class:mod={isMod('prImages')}>
+            <span><span class="t">{t('settings.prImages')}</span><span class="d">{t('settings.prImages.note')}</span></span>
+            <span class="c">{@render toggle(settings.data.prImages, (v) => settings.update({ prImages: v }), !settings.data.showPrState)}</span>
           </label>
           <label class="set" class:mod={isMod('autoFetch')}>
             <span><span class="t">{t('settings.autoFetch')}{#if settings.locked('autoFetch')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.autoFetch.note')}</span></span>

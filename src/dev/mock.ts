@@ -115,7 +115,7 @@ export function install() {
           return list.slice(a.skip as number, (a.skip as number) + (a.count as number));
         }
         case 'commit_files':
-          return [{ path: 'src-tauri/src/git/lane.rs', status: 'M' }, { path: 'src/lib/ui/Graph.svelte', status: 'M' }, { path: 'src/lib/palette.ts', status: 'A' }, { path: 'docs/keymap.md', status: 'D' }];
+          return [{ path: 'src-tauri/src/git/lane.rs', status: 'M', additions: 38, deletions: 9 }, { path: 'src/lib/ui/Graph.svelte', status: 'M', additions: 12, deletions: 3 }, { path: 'src/lib/palette.ts', status: 'A', additions: 61, deletions: 0 }, { path: 'docs/keymap.md', status: 'D', additions: 0, deletions: 24 }];
         case 'commit_message': {
           const c = LOG.find((x) => x.oid === a.oid);
           return `${c?.subject ?? ''}\n\nOctopus merges get one lane per extra parent. The first parent keeps the base lane so the main line stays straight.`;
@@ -147,6 +147,12 @@ export function install() {
         case 'pr_cli_installed':
           return true;
         case 'pr_state':
+          return [];
+        case 'pr_waiting':
+          return { repos: [], failed: false };
+        case 'pr_body':
+          return { description: 'Adds a chart to the dashboard.\n\n![chart](https://user-images.githubusercontent.com/mock/chart.png)\n\nThe threshold is configurable.', image_links: [] };
+        case 'pull_request_details':
           return [];
         case 'list_pull_requests': {
           const pr = (number: number, title: string, head: string, author: string, over: object) => ({

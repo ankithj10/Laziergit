@@ -67,7 +67,7 @@ Follow the system, or pick Dark, Light, Carbon, Mulberry, Slate, Neutral Modern 
 | **More Git** | Stashes, tags, remotes, worktrees, submodules, bisect. |
 | **Sync** | Fetch, pull, push and force-with-lease, optional background fetch, credential prompts. |
 | **Hosting** | Pull request and branch links for GitHub, GitLab, Bitbucket, Azure DevOps and Gitea/Forgejo. Optional PR status through `gh` or `az`. |
-| **Pull requests** | A list (`Ctrl+4`) of GitHub and Azure DevOps pull requests: filter by your part in them, check one out, open it in a worktree or in the browser. Turn it on in Settings; needs `gh` or `az`, signed in. |
+| **Pull requests** | A list (`Ctrl+4`) of GitHub and Azure DevOps pull requests: filter by your part in them, check one out, open it in a worktree or in the browser. Turn it on in Settings; needs `gh` or `az`, signed in. It can also check for review requests in the background (off by default). |
 | **Workflow** | Repository tabs, named environments that open several repos at once, custom commands, built-in command prompt. |
 
 ## Getting started

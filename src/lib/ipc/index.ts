@@ -49,7 +49,10 @@ import type { CommandSet } from './bindings/CommandSet';
 import type { EditorPreset } from './bindings/EditorPreset';
 import type { HostingInfo } from './bindings/HostingInfo';
 import type { PrState } from './bindings/PrState';
+import type { PrBody } from './bindings/PrBody';
+import type { PrDetails } from './bindings/PrDetails';
 import type { PrInbox } from './bindings/PrInbox';
+import type { PrWaitingReport } from './bindings/PrWaitingReport';
 import type { PrBranch } from './bindings/PrBranch';
 import type { Selection } from './bindings/Selection';
 import type { UpdateInfo } from './bindings/UpdateInfo';
@@ -214,6 +217,10 @@ export const ipc = {
   prState: (root: string, branch: string) => invoke<PrState[] | null>('pr_state', { root, branch }),
   prCliInstalled: (root: string) => invoke<boolean>('pr_cli_installed', { root }),
   listPullRequests: (root: string, filter: 'open' | 'merged' | 'closed') => invoke<PrInbox>('list_pull_requests', { root, filter }),
+  pullRequestDetails: (root: string, filter: 'open' | 'merged' | 'closed', numbers: number[]) => invoke<PrDetails[]>('pull_request_details', { root, filter, numbers }),
+  prBody: (root: string, number: number, url: string) => invoke<PrBody>('pr_body', { root, number, url }),
+  prImage: (root: string, url: string, image: string) => invoke<string>('pr_image', { root, url, image }),
+  prWaiting: (roots: string[]) => invoke<PrWaitingReport>('pr_waiting', { roots }),
   preparePrBranch: (root: string, number: number, url: string, head: string, fork: boolean) =>
     invoke<PrBranch>('prepare_pr_branch', { root, number, url, head, fork }),
   openPullRequest: (root: string, url: string) => invoke<void>('open_pull_request', { root, url }),

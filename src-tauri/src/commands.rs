@@ -5,9 +5,9 @@ use crate::state::{AppState, RepoHandle};
 use gt_core::{
     AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
     CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
-    HunkSelection, OpProgress, OrphanBranch, PrBranch, PrInbox, PrState, ReflogEntry, RemoteEntry, RemoteTag,
-    RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem, UndoState, UpdateInfo,
-    Worktree,
+    HunkSelection, OpProgress, OrphanBranch, PrBody, PrBranch, PrDetails, PrInbox, PrState, PrWaitingReport, ReflogEntry,
+    RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule, TagEntry, TodoItem,
+    UndoState, UpdateInfo, Worktree,
 };
 use gt_git::OpControl;
 use std::collections::HashMap;
@@ -1453,6 +1453,46 @@ pub async fn pr_cli_installed(state: State<'_, AppState>, root: String) -> AppRe
 pub async fn list_pull_requests(state: State<'_, AppState>, root: String, filter: String) -> AppResult<PrInbox> {
     let handle = state.get(&root)?;
     blocking(move || handle.repo.pull_requests(&filter)).await
+}
+
+#[tauri::command]
+pub async fn pull_request_details(
+    state: State<'_, AppState>,
+    root: String,
+    filter: String,
+    numbers: Vec<u32>,
+) -> AppResult<Vec<PrDetails>> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.pull_request_details(&filter, &numbers)).await
+}
+
+/// The full description of one pull request.
+#[tauri::command]
+pub async fn pr_body(state: State<'_, AppState>, root: String, number: u32, url: String) -> AppResult<PrBody> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.pr_body(number, &url)).await
+}
+
+/// One image of an Azure DevOps pull request description, as a `data:` URL.
+#[tauri::command]
+pub async fn pr_image(state: State<'_, AppState>, root: String, url: String, image: String) -> AppResult<String> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.pr_image(&url, &image)).await
+}
+
+/// The background check behind the pull request badge.
+#[tauri::command]
+pub async fn pr_waiting(state: State<'_, AppState>, roots: Vec<String>) -> AppResult<PrWaitingReport> {
+    // A tab closed since the request was made is simply skipped.
+    let handles: Vec<_> = roots
+        .into_iter()
+        .filter_map(|r| state.get(&r).ok().map(|h| (r, h)))
+        .collect();
+    blocking(move || {
+        let repos: Vec<_> = handles.iter().map(|(root, h)| (root.clone(), &h.repo)).collect();
+        Ok(gt_git::pulls::pr_waiting(&repos))
+    })
+    .await
 }
 
 /// Fetch a pull request into a local branch, ready to check out or to give a worktree.

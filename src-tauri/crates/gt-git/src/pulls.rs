@@ -4,13 +4,23 @@
 use crate::hosting::{is_safe_web_url, CliError, Provider};
 use crate::repo::{check_arg, Repo};
 use crate::runner::OpControl;
-use gt_core::{AppError, AppResult, HostingInfo, PrBranch, PrChecks, PrInbox, PrReviewer, PullRequest};
+use gt_core::{
+    AppError, AppResult, HostingInfo, PrBranch, PrChecks, PrDetails, PrInbox, PrRef, PrReviewer, PrWaiting,
+    PrWaitingReport, PullRequest,
+};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(45);
 
-const GH_FIELDS: &str = "number,title,url,state,isDraft,author,headRefName,baseRefName,isCrossRepository,updatedAt,body,reviewRequests,latestReviews,reviewDecision,statusCheckRollup,mergeable,additions,deletions,changedFiles";
+/// What the list's rows need.
+const GH_FIELDS: &str = "number,title,url,state,isDraft,author,headRefName,baseRefName,isCrossRepository,updatedAt,reviewRequests,latestReviews,reviewDecision,mergeable";
+/// What is slow to list, fetched in a second step.
+const GH_DETAIL_FIELDS: &str = "number,body,statusCheckRollup,additions,deletions,changedFiles";
+
+/// The listing itself, then one search per relation to the user.
+const GH_QUERIES: [&str; 5] = ["", "author:@me", "review-requested:@me", "assignee:@me", "mentions:@me"];
 
 /// The inbox states, with what each CLI calls them.
 fn states(state: &str) -> AppResult<(&'static str, &'static str)> {
@@ -134,6 +144,120 @@ pub fn parse_gh(raw: &str) -> AppResult<Vec<PullRequest>> {
             })
         })
         .collect())
+}
+
+/// Parse `gh pr list --json <GH_DETAIL_FIELDS>`.
+pub fn parse_gh_details(raw: &str) -> AppResult<Vec<PrDetails>> {
+    let v: Vec<Value> =
+        serde_json::from_str(raw).map_err(|e| AppError::Unknown(format!("unexpected output from gh: {e}")))?;
+    Ok(v.iter()
+        .filter_map(|p| {
+            Some(PrDetails {
+                number: count(p, "number")?,
+                description: text(p, "body"),
+                checks: gh_checks(p),
+                additions: count(p, "additions"),
+                deletions: count(p, "deletions"),
+                files: count(p, "changedFiles"),
+            })
+        })
+        .collect())
+}
+
+/// `host` and `owner/name` of a GitHub repository's web address.
+fn gh_slug(repo_url: &str) -> Option<(String, String)> {
+    let (host, path) = repo_url.strip_prefix("https://")?.split_once('/')?;
+    let path = path.trim_matches('/');
+    (path.split('/').count() == 2).then(|| (host.to_ascii_lowercase(), path.to_string()))
+}
+
+/// Parse `gh search prs --json url,updatedAt`.
+fn parse_gh_search(raw: &str) -> AppResult<Vec<PrRef>> {
+    let v: Vec<Value> =
+        serde_json::from_str(raw).map_err(|e| AppError::Unknown(format!("unexpected output from gh: {e}")))?;
+    Ok(v.iter()
+        .map(|p| PrRef {
+            url: text(p, "url"),
+            updated: text(p, "updatedAt"),
+        })
+        .filter(|p| is_safe_web_url(&p.url))
+        .collect())
+}
+
+/// The requests among `found` that belong to one of these repositories.
+fn belonging(found: &[PrRef], slugs: &[(String, String)]) -> Vec<PrRef> {
+    let prefixes: Vec<String> = slugs
+        .iter()
+        .map(|(host, path)| format!("https://{host}/{path}/pull/").to_ascii_lowercase())
+        .collect();
+    found
+        .iter()
+        .filter(|p| {
+            let url = p.url.to_ascii_lowercase();
+            prefixes.iter().any(|x| url.starts_with(x))
+        })
+        .cloned()
+        .collect()
+}
+
+/// A tab on GitHub: its root, the `(host, owner/name)` of each remote, and the repository.
+type GhRepo<'a> = (&'a str, Vec<(String, String)>, &'a Repo);
+
+/// Review requests waiting in each of the open repositories (`(root, repository)`). GitHub is asked once
+/// per host for all of them together; Azure DevOps once per repository. A repository on another provider,
+/// or one whose call failed, is left out of the answer.
+pub fn pr_waiting(repos: &[(String, &Repo)]) -> PrWaitingReport {
+    let mut report = PrWaitingReport::default();
+    // GitHub repositories by host, with every remote of each: a fork's requests are on its parent.
+    let mut hosts: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut github: Vec<GhRepo> = Vec::new();
+    for (root, repo) in repos {
+        let Ok(info) = repo.hosting_info(None) else {
+            continue;
+        };
+        match Provider::from_id(&info.provider) {
+            Some(Provider::GitHub) => {
+                let slugs = repo.gh_slugs();
+                for (host, path) in &slugs {
+                    hosts.entry(host.clone()).or_default().insert(path.clone());
+                }
+                github.push((root, slugs, repo));
+            }
+            Some(Provider::Azure) => match repo.az_inbox("active", &info) {
+                Ok(items) => report.repos.push(PrWaiting {
+                    root: root.clone(),
+                    items: items
+                        .into_iter()
+                        .filter(|p| p.review_requested && !p.draft)
+                        .map(|p| PrRef {
+                            url: p.url,
+                            updated: p.updated,
+                        })
+                        .collect(),
+                }),
+                Err(_) => report.failed = true,
+            },
+            _ => {}
+        }
+    }
+    for (host, paths) in hosts {
+        let on_host = |slugs: &[(String, String)]| slugs.iter().any(|(h, _)| *h == host);
+        let Some((_, _, runner)) = github.iter().find(|(_, slugs, _)| on_host(slugs)) else {
+            continue;
+        };
+        match runner.gh_review_requests(&host, &paths) {
+            Ok(found) => {
+                for (root, slugs, _) in github.iter().filter(|(_, slugs, _)| on_host(slugs)) {
+                    report.repos.push(PrWaiting {
+                        root: root.to_string(),
+                        items: belonging(&found, slugs),
+                    });
+                }
+            }
+            Err(_) => report.failed = true,
+        }
+    }
+    report
 }
 
 /// Parse `az repos pr list --output json`. `me` is the signed-in user's unique name (usually an email
@@ -267,26 +391,31 @@ impl Repo {
         })
     }
 
-    /// The listing itself plus one search per relation to the user, run side by side and merged. The
-    /// searches let GitHub resolve `@me`, team review requests included.
-    fn gh_inbox(&self, state: &str) -> AppResult<Vec<PullRequest>> {
+    /// `gh pr list` once per query, side by side. The searches let GitHub resolve `@me`, team review
+    /// requests included.
+    fn gh_lists<T: Send>(
+        &self,
+        state: &str,
+        fields: &str,
+        queries: &[&str],
+        parse: fn(&str) -> AppResult<Vec<T>>,
+    ) -> Vec<AppResult<Vec<T>>> {
         // GitHub counts merged requests as closed; the two have their own tabs here.
         let unmerged = if state == "closed" { "is:unmerged " } else { "" };
-        let queries = ["", "author:@me", "review-requested:@me", "assignee:@me", "mentions:@me"];
-        let results: Vec<AppResult<Vec<PullRequest>>> = std::thread::scope(|s| {
+        std::thread::scope(|s| {
             let handles: Vec<_> = queries
                 .iter()
                 .map(|q| {
                     s.spawn(move || {
                         let search = format!("{unmerged}{q}").trim().to_string();
-                        let mut args = vec!["pr", "list", "--state", state, "--limit", "50", "--json", GH_FIELDS];
+                        let mut args = vec!["pr", "list", "--state", state, "--limit", "50", "--json", fields];
                         if !search.is_empty() {
                             args.extend(["--search", search.as_str()]);
                         }
                         let raw = self
                             .run_cli_checked("gh", &args, LIST_TIMEOUT)
                             .map_err(|e| explain(Provider::GitHub, e))?;
-                        parse_gh(&raw)
+                        parse(&raw)
                     })
                 })
                 .collect();
@@ -297,10 +426,14 @@ impl Repo {
                         .unwrap_or_else(|_| Err(AppError::Unknown("listing pull requests failed".into())))
                 })
                 .collect()
-        });
-        let mut results = results.into_iter();
+        })
+    }
+
+    /// The listing itself plus one search per relation to the user, merged.
+    fn gh_inbox(&self, state: &str) -> AppResult<Vec<PullRequest>> {
+        let mut results = self.gh_lists(state, GH_FIELDS, &GH_QUERIES, parse_gh).into_iter();
         let mut items = results.next().unwrap_or_else(|| Ok(Vec::new()))?;
-        for (query, found) in queries.iter().skip(1).zip(results) {
+        for (query, found) in GH_QUERIES.iter().skip(1).zip(results) {
             for p in found? {
                 let i = match items.iter().position(|x| x.number == p.number) {
                     Some(i) => i,
@@ -319,6 +452,66 @@ impl Repo {
             }
         }
         Ok(items)
+    }
+
+    /// Descriptions, checks and sizes of the listed requests `numbers`. Empty for Azure DevOps, whose list
+    /// already has descriptions and reports neither of the others.
+    pub fn pull_request_details(&self, state: &str, numbers: &[u32]) -> AppResult<Vec<PrDetails>> {
+        let (state, _) = states(state)?;
+        let provider = Provider::from_id(&self.hosting_info(None)?.provider);
+        if !matches!(provider, Some(Provider::GitHub)) || numbers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let wanted: BTreeSet<u32> = numbers.iter().copied().collect();
+        let mut found: BTreeMap<u32, PrDetails> = BTreeMap::new();
+        // The plain listing usually covers everything; the searches only run for requests older than it.
+        for queries in [&GH_QUERIES[..1], &GH_QUERIES[1..]] {
+            if wanted.iter().all(|n| found.contains_key(n)) {
+                break;
+            }
+            for result in self.gh_lists(state, GH_DETAIL_FIELDS, queries, parse_gh_details) {
+                for d in result?.into_iter().filter(|d| wanted.contains(&d.number)) {
+                    found.insert(d.number, d);
+                }
+            }
+        }
+        Ok(found.into_values().collect())
+    }
+
+    fn gh_slugs(&self) -> Vec<(String, String)> {
+        let Ok(remotes) = self.git.read(&self.root, ["remote"]) else {
+            return Vec::new();
+        };
+        remotes
+            .stdout_str()
+            .lines()
+            .filter_map(|r| self.remote_links(r.trim()))
+            .filter(|i| matches!(Provider::from_id(&i.provider), Some(Provider::GitHub)))
+            .filter_map(|i| gh_slug(&i.repo_url))
+            .collect()
+    }
+
+    /// One search for the review requests waiting in any of `paths` (`owner/name`) on `host`.
+    fn gh_review_requests(&self, host: &str, paths: &BTreeSet<String>) -> AppResult<Vec<PrRef>> {
+        let mut args = vec![
+            "search",
+            "prs",
+            "--review-requested=@me",
+            "--state=open",
+            "--draft=false",
+            "--limit",
+            "100",
+            "--json",
+            "url,updatedAt",
+        ];
+        for path in paths {
+            args.extend(["--repo", path.as_str()]);
+        }
+        // A search is not tied to the working folder's repository, so the host has to be named.
+        let raw = self
+            .run_cli_env("gh", &args, &[("GH_HOST", host)], LIST_TIMEOUT)
+            .map_err(|e| explain(Provider::GitHub, e))?;
+        parse_gh_search(&raw)
     }
 
     fn az_inbox(&self, status: &str, info: &HostingInfo) -> AppResult<Vec<PullRequest>> {
@@ -509,6 +702,37 @@ mod tests {
         assert_eq!((v[0].head.as_str(), v[0].base.as_str()), ("f/a", "main"));
         assert!(v[1].mine && !v[1].assigned && v[1].review == "changes");
         assert_eq!(v[1].url, "https://dev.azure.com/o/p/_git/r/pullrequest/4");
+    }
+
+    #[test]
+    fn details_are_parsed() {
+        let v = parse_gh_details(
+            r#"[{"number":7,"body":"why","additions":5,"deletions":1,"changedFiles":2,
+                "statusCheckRollup":[{"conclusion":"SUCCESS"}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (v[0].number, v[0].description.as_str(), v[0].files),
+            (7, "why", Some(2))
+        );
+        assert_eq!(v[0].checks.as_ref().map(|c| c.passed), Some(1));
+        assert!(parse_gh_details("boom").is_err());
+    }
+
+    #[test]
+    fn review_requests_are_matched_to_their_repository() {
+        let found = parse_gh_search(
+            r#"[{"url":"https://github.com/Own/Repo/pull/3","updatedAt":"t"},
+                {"url":"https://github.com/own/repo-two/pull/4","updatedAt":"t"},
+                {"url":"javascript:alert(1)"}]"#,
+        )
+        .unwrap();
+        assert_eq!(found.len(), 2);
+        let slug = gh_slug("https://GitHub.com/own/repo").unwrap();
+        assert_eq!(slug, ("github.com".to_string(), "own/repo".to_string()));
+        let mine = belonging(&found, &[slug]);
+        assert_eq!(mine.len(), 1);
+        assert!(mine[0].url.ends_with("/pull/3"));
     }
 
     #[test]

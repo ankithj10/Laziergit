@@ -493,9 +493,21 @@ impl Repo {
 
     /// Like `run_cli`, saying why it failed.
     pub(crate) fn run_cli_checked(&self, program: &str, args: &[&str], timeout: Duration) -> Result<String, CliError> {
+        self.run_cli_env(program, args, &[], timeout)
+    }
+
+    /// `run_cli_checked` with extra environment variables.
+    pub(crate) fn run_cli_env(
+        &self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+        timeout: Duration,
+    ) -> Result<String, CliError> {
         let mut cmd = Command::new(program);
         cmd.current_dir(&self.root)
             .args(args)
+            .envs(env.iter().copied())
             .env("GH_PROMPT_DISABLED", "1")
             .env("AZURE_CORE_NO_COLOR", "1")
             .env("AZURE_CORE_COLLECT_TELEMETRY", "0")
@@ -520,6 +532,17 @@ impl Repo {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) if started.elapsed() > timeout => {
+                    // `az` is a batch file: stopping only its shell would leave Python running.
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        let _ = Command::new("taskkill")
+                            .args(["/T", "/F", "/PID", &child.id().to_string()])
+                            .creation_flags(0x0800_0000)
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(CliError::TimedOut);

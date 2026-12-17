@@ -9,6 +9,7 @@
   import { workspace } from '../stores/workspace.svelte';
   import { menu, type MenuItem } from '../stores/menu.svelte';
   import { repo } from '../stores/repo.svelte';
+  import { ipc } from '../ipc';
   import Icon from './Icon.svelte';
   import MidName from './MidName.svelte';
   import Spinner from './Spinner.svelte';
@@ -38,6 +39,17 @@
   const label = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?? root;
   const branchLabel = $derived(b ? (b.head ?? `${t('top.detached')} ${b.oid?.slice(0, 7) ?? ''}`.trim()) : '');
   const pr = $derived(integrations.pr && integrations.pr.branch === b?.head ? integrations.pr.prs?.[0] : undefined);
+
+  /** Open this branch's own pull request page; the list of all pull requests only if that fails. */
+  async function openPr() {
+    if (!pr || !repo.root) return;
+    try {
+      await ipc.openPullRequest(repo.root, pr.url);
+      repo.error = null;
+    } catch {
+      await integrations.openLink('prs');
+    }
+  }
 
   /** Root of the tab being dragged to a new position, once the pointer has moved far enough to mean it. */
   let dragging = $state<string | null>(null);
@@ -131,7 +143,7 @@
     const provider = PROVIDERS[h?.provider ?? ''] ?? '';
     const branch = b?.head ?? null;
     const items: MenuItem[] = [{ header: h?.error ? t('host.none') : provider || t('host.menu') }];
-    if (pr) items.push({ label: t('host.pr', { number: pr.number, state: pr.draft ? 'DRAFT' : pr.state }), icon: 'pr', run: () => integrations.openLink('prs') });
+    if (pr) items.push({ label: t('host.pr', { number: pr.number, state: pr.draft ? 'DRAFT' : pr.state }), icon: 'pr', run: openPr });
     items.push(
       { label: t('host.create', { branch: branch ?? '…' }), icon: 'pr', disabled: !usable || !branch, run: () => integrations.openLink('create_pr') },
       { label: t('host.list'), icon: 'external', disabled: !usable, run: () => integrations.openLink('prs') },
@@ -235,7 +247,7 @@
           </div>
           {#if b.head}
             <div class="grp prsplit" role="group" aria-label={t('host.menu')}>
-              <button class="prmain" class:has={!!pr} title={pr ? t('host.pr', { number: pr.number, state: pr.draft ? 'DRAFT' : pr.state }) : t('host.create', { branch: b.head })} onclick={() => integrations.openLink(pr ? 'prs' : 'create_pr')}>
+              <button class="prmain" class:has={!!pr} title={pr ? t('host.pr', { number: pr.number, state: pr.draft ? 'DRAFT' : pr.state }) : t('host.create', { branch: b.head })} onclick={() => (pr ? openPr() : integrations.openLink('create_pr'))}>
                 <Icon name="pr" />
                 {#if pr}<i class="prdot {pr.state.toLowerCase()}"></i><span class="lbl">#{pr.number}</span>{:else}<span class="lbl">{t('host.createShort')}</span>{/if}
               </button>

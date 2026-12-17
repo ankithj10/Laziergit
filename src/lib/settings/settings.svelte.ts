@@ -14,7 +14,7 @@ const KEY = 'lazier-git.settings';
 /** Seconds between background fetches the settings offer. */
 export const AUTO_FETCH_CHOICES = [60, 180, 300, 900];
 
-export type DiffMode = 'unified' | 'split';
+export type DiffMode = 'unified' | 'split' | 'inline';
 export type Density = 'comfortable' | 'compact';
 
 export interface SettingsData {
@@ -24,6 +24,8 @@ export interface SettingsData {
   diffIgnoreWhitespace: boolean;
   showCommandLog: boolean;
   diffMode: DiffMode;
+  /** Wrap long diff lines instead of scrolling sideways. */
+  wrapDiff: boolean;
   /** Highlight the words that changed inside modified lines. */
   wordDiff: boolean;
   /** Colour code by language in the diff and blame views. */
@@ -34,6 +36,10 @@ export interface SettingsData {
   editor: string;
   /** Ask the GitHub CLI for pull request status. Off by default: it runs an external program. */
   showPrState: boolean;
+  /** Check for review requests in the background. Only applies while `showPrState` is on; no config file sets it. */
+  prAutoRefresh: boolean;
+  /** Show the images in pull request descriptions. */
+  prImages: boolean;
   /** Fetch all remotes in the background (like lazygit's git.autoFetch). */
   autoFetch: boolean;
   /** Also fetch the open tabs that are not on screen. Only applies while `autoFetch` is on. */
@@ -51,11 +57,14 @@ export const DEFAULTS: SettingsData = {
   diffIgnoreWhitespace: false,
   showCommandLog: true,
   diffMode: 'unified',
+  wrapDiff: true,
   wordDiff: true,
   syntaxHighlight: true,
   density: 'comfortable',
   editor: 'default',
   showPrState: false,
+  prAutoRefresh: false,
+  prImages: false,
   autoFetch: true,
   autoFetchAllTabs: false,
   autoFetchInterval: 60,
@@ -80,12 +89,15 @@ export function parseSettings(raw: string | null): SettingsData {
     if (typeof v.diffContext === 'number' && CONTEXT_CHOICES.includes(v.diffContext)) out.diffContext = v.diffContext;
     if (typeof v.diffIgnoreWhitespace === 'boolean') out.diffIgnoreWhitespace = v.diffIgnoreWhitespace;
     if (typeof v.showCommandLog === 'boolean') out.showCommandLog = v.showCommandLog;
-    if (oneOf(v.diffMode, ['unified', 'split'] as const)) out.diffMode = v.diffMode;
+    if (oneOf(v.diffMode, ['unified', 'split', 'inline'] as const)) out.diffMode = v.diffMode;
+    if (typeof v.wrapDiff === 'boolean') out.wrapDiff = v.wrapDiff;
     if (typeof v.wordDiff === 'boolean') out.wordDiff = v.wordDiff;
     if (typeof v.syntaxHighlight === 'boolean') out.syntaxHighlight = v.syntaxHighlight;
     if (oneOf(v.density, ['comfortable', 'compact'] as const)) out.density = v.density;
     if (typeof v.editor === 'string' && /^[a-z0-9+-]{1,30}$/.test(v.editor)) out.editor = v.editor;
     if (typeof v.showPrState === 'boolean') out.showPrState = v.showPrState;
+    if (typeof v.prAutoRefresh === 'boolean') out.prAutoRefresh = v.prAutoRefresh;
+    if (typeof v.prImages === 'boolean') out.prImages = v.prImages;
     if (typeof v.autoFetch === 'boolean') out.autoFetch = v.autoFetch;
     if (typeof v.autoFetchAllTabs === 'boolean') out.autoFetchAllTabs = v.autoFetchAllTabs;
     if (typeof v.autoFetchInterval === 'number' && AUTO_FETCH_CHOICES.includes(v.autoFetchInterval)) out.autoFetchInterval = v.autoFetchInterval;

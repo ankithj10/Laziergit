@@ -3,10 +3,13 @@
   import { fuzzyFilter } from '../lib/filter';
   import { t, type MessageKey } from '../lib/i18n';
   import { registerAction } from '../lib/keymap/actions.svelte';
-  import { groupPulls, matchesFilter, searchText, type PrFilter, type PrItem } from '../lib/pulls';
+  import { descriptionParts, githubImage, groupPulls, matchesFilter, searchText, type PrFilter, type PrItem } from '../lib/pulls';
   import { layout } from '../lib/stores/layout.svelte';
-  import { pulls, type PrStateTab } from '../lib/stores/pulls.svelte';
+  import { prMedia } from '../lib/stores/prMedia.svelte';
+  import { GONE, pulls, type PrStateTab } from '../lib/stores/pulls.svelte';
   import { repo } from '../lib/stores/repo.svelte';
+  import { authorColor } from '../lib/settings/custom';
+  import { settings } from '../lib/settings/settings.svelte';
   import { shortDate } from '../lib/time';
   import Icon from '../lib/ui/Icon.svelte';
   import Spinner from '../lib/ui/Spinner.svelte';
@@ -33,14 +36,34 @@
   const matching = $derived(fuzzyFilter(all.filter((p) => matchesFilter(p, pulls.filter)), pulls.query, searchText));
   const groups = $derived(groupPulls(matching));
   const rows = $derived(groups.flatMap((g) => g.items));
-  const current = $derived(rows.find((p) => p.url === pulls.selected) ?? rows[0]);
+  const current = $derived(pulls.selected === GONE ? undefined : (rows.find((p) => p.url === pulls.selected) ?? rows[0]));
+  // Hold on to the request shown as current, so one arriving above it does not take its place.
+  $effect(() => {
+    if (current && pulls.selected !== current.url) pulls.selected = current.url;
+  });
+
+  // Waits a moment, so that moving down the list does not load every request passed on the way.
+  $effect(() => {
+    const p = current;
+    if (!p || !settings.data.prImages) return;
+    void p.url;
+    void p.updated;
+    const wait = setTimeout(() => untrack(() => void prMedia.load(p)), 300);
+    return () => clearTimeout(wait);
+  });
+
+  let now = $state(Date.now());
+  const updated = $derived(pulls.updated ? t('pr.updated', { when: shortDate(pulls.updated / 1000, Math.max(now, pulls.updated)) }) : '');
 
   // List again when the repository, the state tab or the scope changes (a recent answer is reused).
   $effect(() => {
     void repo.root;
     void pulls.state;
     if (pulls.allRepos) void repo.tabs;
-    untrack(() => void pulls.load());
+    untrack(() => {
+      if (pulls.selected === GONE) pulls.selected = null;
+      void pulls.load();
+    });
   });
 
   let list: HTMLElement;
@@ -61,6 +84,7 @@
   };
 
   onMount(() => {
+    const clock = setInterval(() => (now = Date.now()), 30_000);
     const act = (id: string, title: MessageKey, keys: string[], run: () => void, hint?: MessageKey) =>
       registerAction({ id: `prs.${id}`, title: t(title), keys, context: 'prs', hint: hint ? t(hint) : undefined, run });
     const offs = [
@@ -75,7 +99,10 @@
     ];
     // Keys act on the list at once, without a first click.
     (rowEl() ?? list).focus();
-    return () => offs.forEach((o) => o());
+    return () => {
+      clearInterval(clock);
+      offs.forEach((o) => o());
+    };
   });
 
   function filterKey(e: KeyboardEvent) {
@@ -84,6 +111,19 @@
     e.stopPropagation();
     if (e.key === 'Escape') pulls.query = '';
     (rowEl() ?? list).focus();
+  }
+
+  function avatarColor(author: string) {
+    const custom = authorColor(settings.data.authorColors, author, '');
+    if (custom) return custom;
+    let h = 0;
+    for (const ch of author) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return `var(--l${h % 5})`;
+  }
+  /** "Ada Lovelace" and "ada-l" give two letters, one per part; a single word gives its first two. */
+  function initials(author: string) {
+    const parts = author.split(/[\s._-]+/).filter(Boolean);
+    return (parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] ?? '').slice(0, 2)).toUpperCase();
   }
 
   function checksText(p: PrItem): { text: string; tone: string } | null {
@@ -102,6 +142,12 @@
     if (p.review === 'changes') return { text: t('pr.changes'), tone: 'bad' };
     if (p.review === 'approved') return { text: t('pr.approved'), tone: 'good' };
     return { text: t('pr.waiting'), tone: '' };
+  }
+
+  /** The row's dot shows the checks. Azure DevOps reports none, so there it shows the review. */
+  function dot(p: PrItem): { text: string; tone: string } {
+    if (p.provider === 'azure') return reviewText(p);
+    return checksText(p) ?? { text: t('pr.checks.none'), tone: '' };
   }
 </script>
 
@@ -131,8 +177,7 @@
         <input data-filter bind:value={pulls.query} placeholder={t('pr.search')} aria-label={t('pr.search')} onkeydown={filterKey} />
         <kbd>/</kbd>
       </div>
-      <button class="btn" disabled={pulls.loading} onclick={() => pulls.load(true)}>{#if pulls.loading}<Spinner size={14} />{:else}<Icon name="refresh" />{/if}{t('pr.refresh')}</button>
-      <button class="ib" aria-label={t('pr.close')} title="{t('pr.close')} (Esc)" onclick={close}><Icon name="x" /></button>
+      <button class="ib" aria-label={t('pr.refresh')} title="{t('pr.refresh')} (r)" disabled={pulls.loading} onclick={() => pulls.load(true)}>{#if pulls.loading}<Spinner size={14} />{:else}<Icon name="refresh" />{/if}</button>
     </header>
     {#each pulls.errors as e (e.root)}
       <div class="err" role="alert"><b>{name(e.root)}</b> {e.message}</div>
@@ -141,55 +186,89 @@
       {#each groups as g (g.group)}
         <h2 class="lbl">{t(`pr.group.${g.group}`)}</h2>
         {#each g.items as p (p.url)}
-          {@const checks = checksText(p)}
+          {@const state = dot(p)}
           {@const review = reviewText(p)}
           <button class="row" class:sel={p === current} aria-current={p === current} onclick={() => (pulls.selected = p.url)} onfocus={() => (pulls.selected = p.url)} ondblclick={() => pulls.checkout(p)}>
-            <span class="av" aria-hidden="true">{p.author.slice(0, 2).toUpperCase()}</span>
+            <span class="dot {state.tone}" role="img" aria-label={state.text} title={state.text}></span>
             <span class="main">
-              <span class="ttl"><span class="t">{p.title}</span><span class="num">#{p.number}</span></span>
-              <span class="br">{#if pulls.allRepos}<span class="rp">{name(p.root)}</span>{/if}<span class="h">{p.head}</span><span>→ {p.base}</span></span>
+              <span class="ttl">{p.title} <span class="num">#{p.number}</span></span>
+              <span class="br">{#if pulls.allRepos}<span class="rp">{name(p.root)}</span>{/if}<span class="h" title={p.head}>{p.head}</span><span class="arrow">→</span><span class="base" title={p.base}>{p.base}</span></span>
+              <span class="by">
+                <span class="av" style:background={avatarColor(p.author)} aria-hidden="true">{initials(p.author)}</span>
+                <span class="who">{p.author}</span>
+                <span class="age">· {when(p)}</span>
+                <span class="rv {review.tone}">{review.text}</span>
+              </span>
             </span>
-            <span class="st">
-              {#if checks}<span class={checks.tone}>{checks.text}</span>{/if}
-              <span class={review.tone}>{review.text}</span>
-            </span>
-            <span class="age">{when(p)}</span>
           </button>
         {/each}
       {:else}
         <p class="empty">{pulls.loading ? t('pr.loading') : pulls.errors.length ? '' : t('pr.empty')}</p>
       {/each}
     </div>
+    {#if updated}<footer class="age-note">{updated}</footer>{/if}
   </section>
 
-  {#if current}
-    {@const p = current}
-    {@const checks = checksText(p)}
-    <aside class="card peek" aria-label={t('pr.details')}>
-      <div class="ids"><span class="chip">{p.draft ? t('pr.draft').toUpperCase() : p.state}</span><span class="num">#{p.number}</span></div>
-      <h1>{p.title}</h1>
-      <dl>
-        <dt>{t('pr.author')}</dt><dd>{p.author}</dd>
-        <dt>{t('pr.branch')}</dt><dd class="mono">{p.head} → {p.base}{#if p.fork}<span class="chip">{t('pr.fork')}</span>{/if}</dd>
-        {#if p.reviewers.length}
-          <dt>{t('pr.reviewers')}</dt>
-          <dd>{#each p.reviewers as r (r.name)}<span class="who">{r.name} <span class={r.status === 'approved' ? 'good' : r.status === 'changes' ? 'bad' : 'faint'}>{t(r.status === 'approved' ? 'pr.approved' : r.status === 'changes' ? 'pr.changes' : 'pr.pending')}</span></span>{/each}</dd>
-        {/if}
-        {#if checks}<dt>{t('pr.checks')}</dt><dd class={checks.tone}>{checks.text}</dd>{/if}
-        {#if p.files != null}<dt>{t('pr.size')}</dt><dd><span class="mono good">+{p.additions}</span> <span class="mono bad">−{p.deletions}</span> {t('pr.files', { n: p.files })}</dd>{/if}
-        {#if p.conflicts}<dt>{t('pr.merge')}</dt><dd class="bad">{t('pr.conflicts')}</dd>{/if}
-      </dl>
-      {#if p.description.trim()}<div class="desc">{p.description}</div>{/if}
-      <div class="acts">
-        <button class="btn pri" disabled={pulls.busy || repo.busy} onclick={() => pulls.checkout(p)}>{#if pulls.busy}<Spinner size={14} />{:else}<Icon name="checkout" />{/if}{t('pr.act.checkout')} <kbd>Space</kbd></button>
-        <button class="btn" disabled={pulls.busy || repo.busy} onclick={() => pulls.worktree(p)}><Icon name="folderOpen" />{t('pr.act.worktree')} <kbd>w</kbd></button>
-        <div class="two">
+  <aside class="card peek" aria-label={t('pr.details')}>
+    <!-- Closes the whole inbox, so it sits in the view's top-right corner. -->
+    <div class="shut"><button class="ib" aria-label={t('pr.close')} title="{t('pr.close')} (Esc)" onclick={close}><Icon name="x" /></button></div>
+    {#if current}
+      {@const p = current}
+      {@const checks = checksText(p)}
+      {@const review = reviewText(p)}
+      {@const body = settings.data.prImages ? prMedia.body(p) : undefined}
+      {@const description = body?.description ?? p.description}
+      <div class="head">
+        <h1>{p.title} <span>#{p.number}</span></h1>
+        <div class="meta">
+          <span class="pill {review.tone}">{review.text}</span>
+          <span class="by">
+            <span class="av" style:background={avatarColor(p.author)} aria-hidden="true">{initials(p.author)}</span>
+            <span class="who">{p.author}</span>
+            <!-- Azure DevOps gives the creation time, not the last update. -->
+            {#if when(p)}<span class="age">· {p.provider === 'azure' ? when(p) : t('pr.updated', { when: when(p) })}</span>{/if}
+          </span>
+          <span class="flow"><span class="h">{p.head}</span><span class="arrow">→</span><span>{p.base}</span></span>
+          {#if p.fork}<span class="chip">{t('pr.fork')}</span>{/if}
+        </div>
+        <div class="acts">
+          <button class="btn pri" disabled={pulls.busy || repo.busy} onclick={() => pulls.checkout(p)}>{#if pulls.busy}<Spinner size={14} />{:else}<Icon name="checkout" />{/if}{t('pr.act.checkout')} <kbd>Space</kbd></button>
+          <button class="btn" disabled={pulls.busy || repo.busy} onclick={() => pulls.worktree(p)}><Icon name="folderOpen" />{t('pr.act.worktree')} <kbd>w</kbd></button>
           <button class="btn" onclick={() => pulls.openInBrowser(p)}><Icon name="external" />{t('pr.browser')} <kbd>o</kbd></button>
           <button class="btn" onclick={() => pulls.copyLink(p)}><Icon name="link" />{t('pr.copy')} <kbd>y</kbd></button>
         </div>
       </div>
-    </aside>
-  {/if}
+      <div class="body">
+        <section class="about">
+          <h2 class="lbl">{t('pr.description')}</h2>
+          {#if !description.trim()}
+            <p class="faint">{t('pr.noDescription')}</p>
+          {:else if !settings.data.prImages}
+            <div class="desc">{description}</div>
+          {:else}
+            <div class="desc">{#each descriptionParts(description) as part, i (i)}{#if 'text' in part}{part.text}{:else}{@const src = p.provider === 'azure' ? prMedia.image(part.image) : body ? githubImage(part.image, body.image_links) : undefined}{#if src}<img {src} alt={part.alt} referrerpolicy="no-referrer" onerror={() => prMedia.fail(part.image)} />{:else if src === null}<span title={prMedia.error(part.image)}>{part.raw}</span>{#if prMedia.error(part.image)}<span class="bad"> {t('pr.image.failed')}</span>{/if}{:else}<span class="pending">{t('pr.image.loading')}</span>{/if}{/if}{/each}</div>
+          {/if}
+        </section>
+        <dl class="facts">
+          {#if checks}<div><dt class="lbl">{t('pr.checks')}</dt><dd class="strong {checks.tone}">{checks.text}</dd></div>{/if}
+          {#if p.reviewers.length}
+            <div>
+              <dt class="lbl">{t('pr.reviewers')}</dt>
+              {#each p.reviewers as r (r.name)}
+                <dd class="reviewer">
+                  <span class="av" style:background={avatarColor(r.name)} aria-hidden="true">{initials(r.name)}</span>
+                  <span><span>{r.name}</span><span class="verdict {r.status === 'approved' ? 'good' : r.status === 'changes' ? 'bad' : 'faint'}">{t(r.status === 'approved' ? 'pr.approved' : r.status === 'changes' ? 'pr.changes' : 'pr.pending')}</span></span>
+                </dd>
+              {/each}
+            </div>
+          {/if}
+          {#if p.files != null}<div><dt class="lbl">{t('pr.size')}</dt><dd><span class="mono good">+{p.additions}</span> <span class="mono bad">−{p.deletions}</span> {t('pr.files', { n: p.files })}</dd></div>{/if}
+          <!-- Only a known conflict is shown: the host may not have worked out yet whether it merges. -->
+          {#if p.conflicts}<div><dt class="lbl">{t('pr.merge')}</dt><dd class="bad">{t('pr.conflicts')}</dd></div>{/if}
+        </dl>
+      </div>
+    {/if}
+  </aside>
 </div>
 
 <style>
@@ -205,46 +284,79 @@
   .n { font: 600 10.5px var(--mono); color: var(--faint); }
   .opt.on .n { color: var(--amber); }
   .seg { align-self: flex-start; }
-  .middle { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-  header { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .middle { width: 460px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   header .field { flex: 1; min-width: 0; }
+  .age-note { padding: 6px 14px; border-top: 1px solid var(--line); font: 10.5px var(--mono); color: var(--faint); }
   .err { padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--del); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .list { flex: 1; overflow: auto; outline: none; }
-  h2 { padding: 10px 14px 6px; border-bottom: 1px solid var(--line); background: var(--bg2); }
-  .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+  .list h2 { padding: 10px 14px 6px; border-bottom: 1px solid var(--line); background: var(--bg2); }
+  .row { display: flex; gap: 10px; width: 100%; padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; }
   .row:hover { background: var(--hover); }
   .row.sel { background: var(--sel); box-shadow: inset 3px 0 var(--amber); }
-  .av { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--panel2); font-size: 10px; font-weight: 700; color: var(--dim); }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .ttl, .br { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
-  .t { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .num { flex: none; font: 11px var(--mono); color: var(--faint); }
-  .br { font: 10.5px var(--mono); color: var(--faint); overflow: hidden; }
-  .br .h { color: var(--cyan); overflow: hidden; text-overflow: ellipsis; }
-  .st { width: 132px; flex: none; display: flex; flex-direction: column; font-size: 12px; color: var(--dim); }
-  .age { width: 62px; flex: none; text-align: right; font: 10.5px var(--mono); color: var(--faint); }
+  .dot { width: 8px; height: 8px; flex: none; margin-top: 5px; border-radius: 50%; background: var(--line3); }
+  .dot.good { background: var(--green); } .dot.warn { background: var(--amber); } .dot.bad { background: var(--red); }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .ttl { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .num { font: 400 11px var(--mono); color: var(--faint); white-space: nowrap; }
+  .br { display: flex; gap: 6px; min-width: 0; white-space: nowrap; font: 10.5px var(--mono); color: var(--faint); }
+  .br > span { overflow: hidden; text-overflow: ellipsis; }
+  .br .h { min-width: 0; color: var(--cyan); }
+  .br .arrow { flex: none; }
+  .br .base { flex: none; max-width: 45%; color: var(--ink); }
+  .br .rp { flex: none; max-width: 30%; color: var(--dim); }
+  .by { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+  .av { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 9px; font-weight: 700; color: var(--on-lane); }
+  .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 12.5px; }
+  .age { flex: none; font-size: 12px; color: var(--faint); }
+  .rv { flex: none; margin-left: auto; font-size: 12px; color: var(--dim); }
   .good { color: var(--green); } .warn { color: var(--amber); } .bad { color: var(--red); } .faint { color: var(--faint); }
+  .rv.good { color: var(--green); } .rv.warn { color: var(--amber); } .rv.bad { color: var(--red); }
   .empty { padding: 28px; text-align: center; color: var(--faint); }
-  .peek { width: 320px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; user-select: text; }
-  .ids { display: flex; align-items: center; gap: 8px; }
-  h1 { font: 600 16px var(--display); overflow-wrap: anywhere; }
-  dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; }
-  dt { color: var(--faint); }
+
+  .shut { position: absolute; top: 10px; right: 10px; z-index: 1; user-select: none; }
+  .peek { position: relative; flex: 1; display: flex; flex-direction: column; overflow: hidden; user-select: text; container-type: inline-size; }
+  .head { display: flex; flex-direction: column; gap: 14px; max-height: 60%; overflow: auto; flex: none; padding: 22px 28px 18px; border-bottom: 1px solid var(--line2); }
+  h1 { padding-right: 28px; font: 600 22px/1.3 var(--display); overflow-wrap: anywhere; }
+  h1 span { font-weight: 500; color: var(--faint); }
+  .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; min-width: 0; }
+  .meta .by { max-width: 100%; }
+  .pill { padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 700; color: var(--dim); background: var(--panel2); }
+  .pill.good { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+  .pill.warn { color: var(--amber); background: var(--amber-soft); }
+  .pill.bad { color: var(--red); background: color-mix(in srgb, var(--red) 13%, transparent); }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; font: 10.5px var(--mono); overflow-wrap: anywhere; }
+  .flow .h { color: var(--cyan); }
+  .flow .arrow { color: var(--faint); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .body { flex: 1; min-height: 0; display: flex; background: var(--bg2); }
+  .about { flex: 1; min-width: 0; overflow: auto; padding: 20px 28px; }
+  .about .lbl { margin-bottom: 10px; }
+  .desc { max-width: 72ch; line-height: 1.65; color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .desc img { display: block; max-width: 100%; height: auto; margin: 8px 0; border: 1px solid var(--line2); border-radius: 8px; }
+  .pending { display: inline-block; padding: 8px 12px; border: 1px dashed var(--line3); border-radius: 8px; color: var(--faint); }
+  .facts { width: 230px; flex: none; display: flex; flex-direction: column; gap: 20px; margin: 0; overflow: auto; padding: 20px; border-left: 1px solid var(--line); }
+  .facts:empty { display: none; }
+  dt { margin-bottom: 6px; }
   dd { margin: 0; overflow-wrap: anywhere; }
-  .who { display: block; }
-  dd .chip { margin-left: 6px; }
-  .desc { flex: 1 0 90px; min-height: 90px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); color: var(--dim); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .acts { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
-  .acts .btn { justify-content: center; flex: none; }
-  .two { display: flex; gap: 8px; }
-  .two .btn { flex: 1; }
+  .strong { font-weight: 600; }
+  .reviewer { display: flex; align-items: center; gap: 8px; }
+  .reviewer + .reviewer { margin-top: 8px; }
+  .reviewer > span:last-child { min-width: 0; display: flex; flex-direction: column; }
+  .verdict { font-size: 12px; }
+
+  /* A narrow panel stacks the facts under the description and scrolls them as one. */
+  @container (max-width: 560px) {
+    .head { padding: 14px 16px 12px; }
+    .body { flex-direction: column; overflow: auto; }
+    .about { flex: none; overflow: visible; padding: 16px; }
+    .facts { width: auto; overflow: visible; padding: 16px; border-left: 0; border-top: 1px solid var(--line); }
+  }
   @container app (max-width: 1000px) {
     .rail { width: 160px; }
-    .peek { width: 250px; }
-    .age, .st { display: none; }
+    .middle { width: 320px; }
+    .age-note { display: none; }
     .seg { flex-direction: column; align-self: stretch; }
     .seg > button { justify-content: center; }
-    .two { flex-direction: column; }
-    .two .btn { flex: none; }
   }
 </style>

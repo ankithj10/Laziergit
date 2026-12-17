@@ -2,7 +2,7 @@
 import { errorMessage, ipc, type PrBranch } from '../ipc';
 import { t } from '../i18n';
 import { sampleInbox } from '../../dev/tempPulls'; // TEMP
-import { dedupe, worktreePath, type PrFilter, type PrItem } from '../pulls';
+import { addDetails, dedupe, isWaiting, keepDetails, savedRow, waitingDiffers, worktreePath, type PrFilter, type PrItem } from '../pulls';
 import { settings } from '../settings/settings.svelte';
 import { confirmDialog } from './confirm.svelte';
 import { layout } from './layout.svelte';
@@ -24,11 +24,40 @@ interface Listing {
   /** The repository has no provider the inbox supports. */
   unsupported: boolean;
   loading: boolean;
+  /** The load shows no spinner: there is something to read meanwhile, or nobody asked for it. */
+  quiet: boolean;
+  /** When the last attempt ended, successful or not. */
   at: number;
+  /** When `items` were listed. */
+  updated: number;
+}
+
+interface Saved {
+  items: PrItem[];
+  updated: number;
 }
 
 const TTL = 2 * 60_000;
 const RETURN_KEY = 'lazier-git.pr-return';
+/** Open lists as last seen, so they show at once after a restart. */
+const CACHE_KEY = 'lazier-git.pr-cache';
+const CACHED_REPOS = 20;
+/** `selected` after the selected request left its list: nothing is picked until the user picks. */
+export const GONE = '';
+
+function loadCache(): Record<string, Listing> {
+  const out: Record<string, Listing> = {};
+  try {
+    const saved: Record<string, Saved> = JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}');
+    for (const [root, s] of Object.entries(saved)) {
+      if (!Array.isArray(s?.items) || !s.items.every((p) => typeof p?.url === 'string' && typeof p.title === 'string')) continue;
+      out[`open\n${root}`] = { items: s.items, error: null, unsupported: false, loading: false, quiet: true, at: 0, updated: s.updated };
+    }
+  } catch {
+    /* nothing saved, or unreadable */
+  }
+  return out;
+}
 
 function loadReturn(): ReturnTo | null {
   try {
@@ -48,7 +77,9 @@ class Pulls {
   /** A checkout is under way. */
   busy = $state(false);
   returnTo = $state<ReturnTo | null>(loadReturn());
-  private lists = $state.raw<Record<string, Listing>>({});
+  private lists = $state.raw<Record<string, Listing>>(loadCache());
+  /** Requests waiting on the user per repository, from whichever answer is newest. */
+  private counts = $state.raw<Record<string, { n: number; at: number }>>({});
 
   /** Per repository: whether its provider's CLI is installed. */
   private cli = $state.raw<Record<string, boolean>>({});
@@ -63,6 +94,7 @@ class Pulls {
   async detect() {
     if (import.meta.env.DEV) return; // TEMP
     const root = repo.root;
+    if (!settings.data.showPrState) this.forget();
     if (!root || !settings.data.showPrState) {
       layout.prs = false;
       return;
@@ -94,8 +126,15 @@ class Pulls {
     return dedupe(this.shown.flatMap((s) => s.list.items));
   }
 
+  /** A load worth a spinner is under way. */
   get loading(): boolean {
-    return this.shown.some((s) => s.list.loading);
+    return this.shown.some((s) => s.list.loading && !s.list.quiet);
+  }
+
+  /** When the oldest list in view was listed; 0 when none has been. */
+  get updated(): number {
+    const times = this.shown.map((s) => s.list.updated).filter(Boolean);
+    return times.length ? Math.min(...times) : 0;
   }
 
   /** Failures worth showing. In the all-repositories view, ones the inbox cannot list are passed over. */
@@ -103,10 +142,13 @@ class Pulls {
     return this.shown.flatMap((s) => (s.list.error && !(this.allRepos && s.list.unsupported) ? [{ root: s.root, message: s.list.error }] : []));
   }
 
-  /** Requests of the current repository waiting on the user, from what has been loaded. */
+  /** Requests of the current repository waiting on the user, as last heard. */
   get waiting(): number {
-    const list = repo.root ? this.lists[`open\n${repo.root}`] : undefined;
-    return list?.items.filter((p) => p.review_requested && !p.draft).length ?? 0;
+    return (repo.root && this.counts[repo.root]?.n) || 0;
+  }
+
+  private count(root: string, n: number, at: number) {
+    if ((this.counts[root]?.at ?? 0) <= at) this.counts = { ...this.counts, [root]: { n, at } };
   }
 
   async load(force = false) {
@@ -114,19 +156,97 @@ class Pulls {
     await Promise.all(this.roots.map((root) => this.loadOne(root, state, force)));
   }
 
-  private async loadOne(root: string, state: PrStateTab, force: boolean) {
+  /** The background check behind the badge. Resolves to `false` when something failed. */
+  async watch(roots: string[]): Promise<boolean> {
+    const started = Date.now();
+    const report = await ipc.prWaiting(roots);
+    let ok = !report.failed;
+    for (const { root, items } of report.repos) {
+      if (!settings.data.showPrState) break;
+      this.count(root, items.length, started);
+      const key = `open\n${root}`;
+      if (!waitingDiffers(items, this.lists[key]?.items)) continue;
+      // Something new: have the list ready before it is asked for. One repository at a time.
+      await this.loadOne(root, 'open', true, true);
+      if (this.lists[key]?.error) ok = false;
+    }
+    return ok;
+  }
+
+  private put(key: string, list: Listing) {
+    const old = this.lists[key];
+    this.lists = { ...this.lists, [key]: list };
+    // A refresh must not move the selection to another request under the user's hands.
+    const picked = this.selected;
+    if (picked && old?.items.some((p) => p.url === picked) && !list.items.some((p) => p.url === picked) && !this.items.some((p) => p.url === picked)) {
+      this.selected = GONE;
+    }
+  }
+
+  /** `quiet` is for loads nobody asked for. A forced load that is not quiet shows a spinner. */
+  private async loadOne(root: string, state: PrStateTab, force: boolean, quiet = false) {
     const key = `${state}\n${root}`;
     const old = this.lists[key];
-    if (old && (old.loading || (!force && Date.now() - old.at < TTL))) return;
-    const put = (l: Listing) => (this.lists = { ...this.lists, [key]: l });
-    put({ items: old?.items ?? [], error: null, unsupported: false, loading: true, at: 0 });
+    if (old?.loading) {
+      // Asked for by hand while loading in the background: show that it is on its way.
+      if (force && !quiet) this.put(key, { ...old, quiet: false });
+      return;
+    }
+    if (old && !force && Date.now() - old.at < TTL) return;
+    const before: Listing = old ?? { items: [], error: null, unsupported: false, loading: false, quiet: false, at: 0, updated: 0 };
+    this.put(key, { ...before, loading: true, quiet: quiet || (!force && before.updated > 0) });
+    const started = Date.now();
     try {
       const inbox = import.meta.env.DEV ? await sampleInbox(root, state) : await ipc.listPullRequests(root, state); // TEMP
-      put({ items: inbox.items.map((p) => ({ ...p, root, provider: inbox.provider })), error: null, unsupported: false, loading: false, at: Date.now() });
+      if (!settings.data.showPrState && !import.meta.env.DEV) return; // TEMP
+      const fresh = inbox.items.map((p) => ({ ...p, root, provider: inbox.provider }));
+      const items = keepDetails(fresh, this.lists[key]?.items ?? []);
+      this.put(key, { items, error: null, unsupported: false, loading: false, quiet: true, at: Date.now(), updated: Date.now() });
+      if (state === 'open') {
+        this.count(root, items.filter(isWaiting).length, started);
+        this.save(root);
+      }
+      if (inbox.provider === 'github' && !import.meta.env.DEV) await this.loadDetails(root, state, items); // TEMP
     } catch (e) {
       const message = errorMessage(e);
       const unsupported = /supports GitHub and Azure|no remotes|cannot tell which hosting|not a recognizable/.test(message);
-      put({ items: [], error: message, unsupported, loading: false, at: Date.now() });
+      // What was listed before stays readable.
+      const now = this.lists[key] ?? before;
+      this.put(key, { ...now, items: unsupported ? [] : now.items, error: message, unsupported, loading: false, at: Date.now() });
+    }
+  }
+
+  /** The second step: descriptions, checks and sizes, which are slower to list. */
+  private async loadDetails(root: string, state: PrStateTab, items: PrItem[]) {
+    const key = `${state}\n${root}`;
+    const details = await ipc.pullRequestDetails(root, state, items.map((p) => p.number));
+    const list = this.lists[key];
+    if (!list) return;
+    this.put(key, { ...list, items: addDetails(list.items, details) });
+    if (state === 'open') this.save(root);
+  }
+
+  private save(root: string) {
+    const list = this.lists[`open\n${root}`];
+    if (!list) return;
+    try {
+      const saved: Record<string, Saved> = JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}');
+      saved[root] = { items: list.items.map(savedRow), updated: list.updated };
+      const newest = Object.entries(saved).sort((a, b) => b[1].updated - a[1].updated).slice(0, CACHED_REPOS);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(newest)));
+    } catch {
+      /* the list then lasts for this session only */
+    }
+  }
+
+  /** Drop everything listed, saved copies included: the integration is off. */
+  private forget() {
+    this.lists = {};
+    this.counts = {};
+    try {
+      localStorage.removeItem(CACHE_KEY);
+    } catch {
+      /* nothing was saved then */
     }
   }
 

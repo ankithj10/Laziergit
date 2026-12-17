@@ -19,6 +19,7 @@ pub mod inspect;
 pub mod locate;
 pub mod merge;
 pub mod patch;
+pub mod pr_media;
 pub mod pulls;
 pub mod rebase;
 pub mod remote;
