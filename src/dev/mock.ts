@@ -143,7 +143,7 @@ export function install() {
         case 'list_custom_commands':
           return { user: [], repo: [], has_repo_file: false, repo_trusted: false, repo_digest: '', disabled_by_policy: false, errors: [] };
         case 'check_update':
-          return { current: '0.3.0', latest: '0.4.0', available: true, can_install: true };
+          return { current: '0.4.0', latest: '0.5.0', available: true, can_install: true };
         case 'pr_cli_installed':
           return true;
         case 'pr_state':
