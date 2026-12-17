@@ -112,6 +112,8 @@ impl Repo {
             files.push(CommitFile {
                 path: path.to_string(),
                 status: status.to_string(),
+                additions: None,
+                deletions: None,
             });
         }
         Ok(Comparison {

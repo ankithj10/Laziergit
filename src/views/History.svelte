@@ -14,6 +14,7 @@
   import { settings } from '../lib/settings/settings.svelte';
   import { integrations } from '../lib/stores/integrations.svelte';
   import DiffView from '../lib/ui/DiffView.svelte';
+  import FilePicker from '../lib/ui/FilePicker.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import MidName from '../lib/ui/MidName.svelte';
   import RebaseBoard from '../lib/ui/RebaseBoard.svelte';
@@ -35,6 +36,8 @@
   let body = $state('');
   let files = $state.raw<CommitFile[]>([]);
   let filePath = $state<string | null>(null);
+  /** The commit whose file list has arrived, so "changes no files" does not flash while loading. */
+  let loadedFiles = $state<string | null>(null);
   let seq = 0;
   let boardStart = $state<string | null>(null);
   let fileMode = $state<'diff' | 'blame'>('diff');
@@ -164,6 +167,7 @@
   async function select(c: CommitEntry) {
     selected = c;
     files = [];
+    loadedFiles = null;
     filePath = null;
     body = '';
     rewording = moving = bisecting = false;
@@ -174,6 +178,7 @@
       const [f, msg] = await Promise.all([ipc.commitFiles(root, c.oid), ipc.commitMessage(root, c.oid).catch(() => '')]);
       if (selected?.oid !== c.oid) return;
       files = f;
+      loadedFiles = c.oid;
       filePath = f[0]?.path ?? null;
       body = msg.split('\n').slice(1).join('\n').trim();
     } catch (e) {
@@ -228,6 +233,8 @@
   function onExpandedKey(e: KeyboardEvent) {
     if (!expanded || e.key !== 'Escape' || menu.current || confirmDialog.current) return;
     const at = e.target as HTMLElement;
+    // The file picker's open list closes itself first.
+    if (at.closest('[data-picker-pop]')) return;
     if (at !== document.body && !at.closest('.detail')) return;
     e.preventDefault();
     e.stopPropagation();
@@ -459,6 +466,13 @@
       ...(custom.length ? [{ header: t('cmd.menu') }, ...custom.map((i): MenuItem => ({ label: i.cmd.title, icon: 'terminal', run: () => integrations.start(i.cmd, i.source, { commit: c.oid }) }))] : []),
     ];
   }
+
+  /** Blame and file history, listed in the diff bar's "more" menu. */
+  const fileItems = (): MenuItem[] => [
+    { label: t('hi.blame'), icon: 'user', run: () => (fileMode = 'blame') },
+    { label: t('hi.fileHistory.title'), icon: 'filter', run: fileHistory },
+    { separator: true },
+  ];
 
   function openGroup(e: MouseEvent, items: () => MenuItem[]) {
     menu.toggle({ at: e.currentTarget as HTMLElement, items: items() });
@@ -730,18 +744,14 @@
           <dt>{t('hi.refs.label')}</dt><dd>{#each selected.refs as r}{@const ch = chip(r)}<span class="chip {ch.cls}" title={ch.text}><MidName name={ch.text} tail={10} /></span>{:else}<span class="none">—</span>{/each}</dd>
         </dl>
         <div class="acts" role="toolbar" aria-label={t('hi.actions')}>
-          <div class="qa">
-            <button class="btn" disabled={locked} title={t('hi.checkout.title')} onclick={() => repo.checkout(selected!.oid)}><Icon name="checkout" />{t('hi.checkout')}</button>
-            <button class="btn" class:on={repo.copied.includes(selected.oid)} title={t('hi.copy.title')} onclick={() => repo.toggleCopied(selected!.oid)}><Icon name="cherry" />{repo.copied.includes(selected.oid) ? t('hi.uncopy') : t('hi.cherry')}</button>
-            <button class="btn" disabled={locked} onclick={revertSelected}><Icon name="revert" />{t('hi.revert')}</button>
-          </div>
-          <div class="qm">
-            <button class="btn ghost-b" aria-haspopup="menu" onclick={(e) => openGroup(e, editItems)}><span class="lb"><Icon name="pencil" />{t('hi.g.editMenu')}</span><Icon name="chev" size={12} class="chev" /></button>
-            <button class="btn ghost-b" aria-haspopup="menu" onclick={(e) => openGroup(e, rebaseItems)}><span class="lb"><Icon name="rebase" />{t('hi.g.fixupMenu')}</span><Icon name="chev" size={12} class="chev" /></button>
-            <button class="btn ghost-b more" aria-haspopup="menu" aria-label={t('top.more')} title={t('top.more')} onclick={(e) => openGroup(e, moreItems)}><Icon name="more" /></button>
-          </div>
-          {#if repo.copied.length}<button class="btn pri paste" disabled={locked} onclick={paste}><Icon name="paste" />{t('hi.paste', { count: repo.copied.length })}</button>{/if}
-          <div class="hint"><Icon name="more" size={13} />{t('hi.hint')}</div>
+          <button class="tool" disabled={locked} title={t('hi.checkout.title')} onclick={() => repo.checkout(selected!.oid)}><Icon name="checkout" /><span class="tl">{t('hi.checkout')}</span></button>
+          <button class="tool" class:on={repo.copied.includes(selected.oid)} title={t('hi.copy.title')} onclick={() => repo.toggleCopied(selected!.oid)}><Icon name="cherry" /><span class="tl">{repo.copied.includes(selected.oid) ? t('hi.uncopy') : t('hi.cherry')}</span></button>
+          <button class="tool" disabled={locked} title={t('hi.revert')} onclick={revertSelected}><Icon name="revert" /><span class="tl">{t('hi.revert')}</span></button>
+          <span class="div"></span>
+          <button class="tool" aria-haspopup="menu" title={t('hi.g.editMenu')} onclick={(e) => openGroup(e, editItems)}><Icon name="pencil" /><span class="tl">{t('hi.g.edit')}</span><Icon name="chev" size={11} /></button>
+          <button class="tool" aria-haspopup="menu" title={t('hi.g.fixupMenu')} onclick={(e) => openGroup(e, rebaseItems)}><Icon name="rebase" /><span class="tl">{t('hi.g.fixupMenu')}</span><Icon name="chev" size={11} /></button>
+          <span class="sp"></span>
+          <button class="tool" aria-haspopup="menu" aria-label={t('top.more')} title={t('top.more')} onclick={(e) => openGroup(e, moreItems)}><Icon name="more" /></button>
         </div>
         {#if bisecting}
           <form class="form" onsubmit={(e) => { e.preventDefault(); void applyBisect(); }}>
@@ -784,28 +794,21 @@
         {/if}
       </div>
       <div class="dbody">
-        <div class="flist">
-          <div class="fm">
-            <div class="seg" role="group" aria-label={t('hi.fileView')}>
-              <button class:on={fileMode === 'diff'} onclick={() => (fileMode = 'diff')}>{t('hi.diff')}</button>
-              <button class:on={fileMode === 'blame'} disabled={!filePath} onclick={() => (fileMode = 'blame')}>{t('hi.blame')}</button>
-            </div>
-            <button class="ib xs" disabled={!filePath} aria-label={t('hi.fileHistory.title')} title={t('hi.fileHistory.title')} onclick={fileHistory}><Icon name="filter" size={13} /></button>
-          </div>
-          <div class="fcount">{t(files.length === 1 ? 'hi.files.one' : 'hi.files.many', { count: files.length })}</div>
-          <div data-ctx="commitfiles" style:display="contents">
-          {#each files as f (f.path)}
-            {@const slash = f.path.lastIndexOf('/')}
-            <button class="ff" class:sel={filePath === f.path} title={f.path} onclick={() => (filePath = f.path)}>
-              <span class="st {f.status}">{f.status}</span><span class="nm">{f.path.slice(slash + 1)}{#if slash > 0}<small>{f.path.slice(0, slash)}</small>{/if}</span>
-            </button>
-          {/each}
-          </div>
-        </div>
+        {#snippet picker()}
+          <FilePicker {files} path={filePath} onpick={(p) => (filePath = p)} />
+        {/snippet}
+        {#snippet blameTools()}
+          <button class="btn sm" onclick={() => (fileMode = 'diff')}>{t('hi.diff')}</button>
+          <button class="ib xs" aria-label={t('hi.fileHistory.title')} title={t('hi.fileHistory.title')} onclick={fileHistory}><Icon name="filter" size={13} /></button>
+          {@const label = expanded ? t('diff.collapseTitle') : t('diff.expandTitle')}
+          <button class="ib xs" aria-pressed={expanded} aria-label={label} title={label} onclick={() => (expanded = !expanded)}><Icon name={expanded ? 'collapse' : 'expand'} size={14} /></button>
+        {/snippet}
         {#if filePath && repo.root && fileMode === 'blame'}
-          <BlameView root={repo.root} path={filePath} rev={selected.oid} onselect={jumpTo} />
+          <BlameView root={repo.root} path={filePath} rev={selected.oid} onselect={jumpTo} lead={picker} tools={blameTools} />
         {:else if filePath && repo.root}
-          <DiffView root={repo.root} spec={{ kind: 'commit', oid: selected.oid, path: filePath }} removable={!locked && !isMerge} onrewritten={() => (selected = null)} {expanded} onexpand={() => (expanded = !expanded)} />
+          <DiffView root={repo.root} spec={{ kind: 'commit', oid: selected.oid, path: filePath }} removable={!locked && !isMerge} onrewritten={() => (selected = null)} {expanded} onexpand={() => (expanded = !expanded)} lead={picker} extraMenu={fileItems} />
+        {:else if loadedFiles === selected.oid}
+          <div class="nofiles">{t('picker.empty')}</div>
         {/if}
       </div>
     {:else}
@@ -901,7 +904,7 @@
 
 
   .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
-  .insp { padding: 14px 18px; border-bottom: 1px solid var(--line); max-height: 55%; overflow: auto; flex: none; }
+  .insp { padding: 14px 18px; border-bottom: 1px solid var(--line); max-height: 55%; overflow: auto; flex: none; container: insp / inline-size; }
   .hrow { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; min-width: 0; }
   .hrow .sp { flex: 1; }
   .hash { font: 500 11px var(--mono); color: var(--dim); padding: 3px 7px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line2); }
@@ -917,17 +920,17 @@
   .kv dt { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding-top: 3px; }
   .kv dd { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; margin: 0; }
   .none { color: var(--faint); }
-  .acts { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
-  .qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .qa .btn { justify-content: center; height: 34px; min-width: 0; padding: 0 8px; }
-  .qm { display: flex; gap: 6px; }
-  .qm .btn { flex: 1; justify-content: space-between; min-width: 0; }
-  .qm .lb { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
-  .hint { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11.5px; color: var(--faint); }
-  .qm .ghost-b { background: transparent; }
-  .qm .ghost-b :global(.chev) { color: var(--faint); }
-  .qm .more { flex: none; width: 34px; padding: 0; justify-content: center; }
-  .paste { justify-content: center; }
+  .acts { display: flex; align-items: center; gap: 2px; margin-top: 14px; padding: 3px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg2); }
+  .tool { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px; color: var(--ink); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .tool:hover:not(:disabled) { background: var(--hover); }
+  .tool:disabled { opacity: .4; cursor: default; }
+  .tool.on { color: var(--amber); background: var(--amber-soft); }
+  .div { width: 1px; height: 18px; background: var(--line2); flex: none; }
+  /* A narrow panel keeps the icons; every button still has its name in the tooltip. */
+  @container insp (max-width: 550px) {
+    .tool { padding: 0 7px; }
+    .tl { display: none; }
+  }
   .form { margin-top: 12px; }
   .form textarea { width: 100%; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; color: var(--ink); font: 12px var(--mono); resize: vertical; }
   .bl { display: block; color: var(--dim); font-size: 12px; margin-bottom: 6px; }
@@ -936,21 +939,10 @@
   .mname:focus, .form textarea:focus { border-color: var(--amber-line); box-shadow: 0 0 0 3px var(--amber-soft); }
   .racts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 
-  .dbody { flex: 1; display: flex; min-height: 0; background: var(--bg); }
+  .dbody { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
   /* Hidden, not removed: a half-typed reword or branch name survives. */
   .detail.expanded .insp { display: none; }
-  .flist { width: 230px; flex: none; border-right: 1px solid var(--line); overflow: auto; background: var(--bg2); }
-  .fm { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg2); z-index: 1; }
-  .fm .seg { flex: 1; }
-  .fm .seg button { flex: 1; justify-content: center; }
-  .fcount { padding: 8px 12px 4px; font: 600 9.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
-  .ff { display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); height: 28px; margin: 0 4px; padding: 0 8px; border-radius: 6px; text-align: left; color: var(--dim); }
-  .ff:hover { background: var(--hover); color: var(--ink); }
-  .ff.sel { background: var(--sel); color: var(--ink); }
-  .ff .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ff small { margin-left: 6px; color: var(--faint); font-size: 11px; }
-  .st { font: 600 10px var(--mono); width: 12px; flex: none; }
-  .st.M { color: var(--amber); } .st.A { color: var(--green); } .st.D { color: var(--red); }
+  .nofiles { padding: 24px 16px; color: var(--faint); font-style: italic; }
   .empty { margin: auto; display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--dim); }
   .empty :global(.ic) { color: var(--faint); margin-bottom: 4px; }
   .empty h3 { font: 600 17px var(--display); letter-spacing: -.01em; color: var(--ink); }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, intraLine, isImagePath, isSvgPath, splitRows, tokenize, wordDiff } from './words';
+import type { DiffLine } from '../ipc';
+import { formatBytes, inlineRows, intraLine, isImagePath, isSvgPath, mergeInline, splitRows, tokenize, wordDiff } from './words';
 
 const text = (segs: { text: string }[]) => segs.map((s) => s.text).join('');
 const changed = (segs: { text: string; changed: boolean }[]) => segs.filter((s) => s.changed).map((s) => s.text);
@@ -86,6 +87,55 @@ describe('splitRows', () => {
     // Context rows reference the same index on both sides.
     const unique = new Set(seen);
     expect([...unique].sort()).toEqual(kinds.map((_, i) => i).sort());
+  });
+});
+
+describe('inlineRows', () => {
+  it('folds a word-diffed del/add pair into one row and leaves the rest alone', () => {
+    const lines: DiffLine[] = [
+      { kind: 'context', text: 'a' },
+      { kind: 'del', text: 'x = 1;' },
+      { kind: 'add', text: 'x = 10;' },
+      { kind: 'add', text: 'z = 3;' },
+      { kind: 'meta', text: '\\ No newline' },
+    ].map((l) => ({ old_no: null, new_no: null, ...l })) as DiffLine[];
+    const rows = inlineRows(lines, intraLine(lines));
+    expect(rows).toEqual([
+      { kind: 'ctx', line: 0 },
+      { kind: 'chg', line: 2, old: 1 },
+      { kind: 'add', line: 3 },
+      { kind: 'meta', line: 4 },
+    ]);
+  });
+
+  it('keeps unrelated del/add lines separate', () => {
+    const lines = [{ kind: 'del', text: 'completely different text here' }, { kind: 'add', text: 'xyzzy' }] as DiffLine[];
+    expect(inlineRows(lines, intraLine(lines)).map((r) => r.kind)).toEqual(['del', 'add']);
+  });
+});
+
+describe('mergeInline', () => {
+  it('shows removed then added words in place, unchanged text once', () => {
+    const d = wordDiff('let total = price * qty;', 'let total = price * count;')!;
+    const m = mergeInline(d.a, d.b);
+    expect(m.map((p) => p.text).join('')).toBe('let total = price * qtycount;');
+    expect(m.filter((p) => p.op === 'del').map((p) => p.text)).toEqual(['qty']);
+    expect(m.filter((p) => p.op === 'add').map((p) => p.text)).toEqual(['count']);
+  });
+
+  it('handles an insertion on one side only', () => {
+    const d = wordDiff('foo(bar)', 'foo(bar, baz)')!;
+    const m = mergeInline(d.a, d.b);
+    expect(m.filter((p) => p.op !== 'add').map((p) => p.text).join('')).toBe('foo(bar)');
+    expect(m.filter((p) => p.op !== 'del').map((p) => p.text).join('')).toBe('foo(bar, baz)');
+  });
+
+  it('survives sides cut at different places (syntax tokens)', () => {
+    const a = [{ text: 'ab', changed: false }, { text: 'cd', changed: false }, { text: 'X', changed: true }];
+    const b = [{ text: 'abc', changed: false }, { text: 'd', changed: false }, { text: 'Y', changed: true }];
+    const m = mergeInline(a, b);
+    expect(m.filter((p) => p.op !== 'add').map((p) => p.text).join('')).toBe('abcdX');
+    expect(m.filter((p) => p.op !== 'del').map((p) => p.text).join('')).toBe('abcdY');
   });
 });
 

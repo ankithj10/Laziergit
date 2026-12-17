@@ -4,4 +4,8 @@ export type CommitFile = { path: string,
 /**
  * A, M, D, T ...
  */
-status: string, };
+status: string, 
+/**
+ * Lines added and removed. `None` for binary files and where they were not counted.
+ */
+additions: number | null, deletions: number | null, };

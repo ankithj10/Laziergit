@@ -110,6 +110,9 @@ pub struct CommitFile {
     pub path: String,
     /// A, M, D, T ...
     pub status: String,
+    /// Lines added and removed. `None` for binary files and where they were not counted.
+    pub additions: Option<u32>,
+    pub deletions: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, TS)]

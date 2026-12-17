@@ -1,17 +1,19 @@
 <script lang="ts">
-  import { formatBytes, intraLine, isImagePath, isSvgPath, splitRows, type Seg } from '../diff/words';
-  import { highlightHunk, languageFor, overlay, type Tok } from '../diff/syntax';
+  import type { Snippet } from 'svelte';
+  import { formatBytes, inlineRows, intraLine, isImagePath, isSvgPath, mergeInline, splitRows, type InlineRow, type Seg } from '../diff/words';
+  import { highlightHunk, languageFor, overlay, type Piece, type Tok } from '../diff/syntax';
   import { highlighter, loadHighlighter } from '../diff/highlighter.svelte';
   import { t } from '../i18n';
   import { errorMessage, ipc, type BlobDiff, type DiffSpec, type FileDiff, type HunkSelection } from '../ipc';
   import { settings } from '../settings/settings.svelte';
   import { confirmDialog } from '../stores/confirm.svelte';
+  import { menu, type MenuItem } from '../stores/menu.svelte';
   import { integrations } from '../stores/integrations.svelte';
   import { repo } from '../stores/repo.svelte';
   import CustomMenu from './CustomMenu.svelte';
   import Icon from './Icon.svelte';
 
-  let { root, spec, rev = 0, stageable = false, removable = false, onrewritten, expanded = false, onexpand }: { root: string; spec: DiffSpec; rev?: number; stageable?: boolean; removable?: boolean; onrewritten?: () => void; expanded?: boolean; onexpand?: () => void } = $props();
+  let { root, spec, rev = 0, stageable = false, removable = false, onrewritten, expanded = false, onexpand, lead, extraMenu }: { root: string; spec: DiffSpec; rev?: number; stageable?: boolean; removable?: boolean; onrewritten?: () => void; expanded?: boolean; onexpand?: () => void; lead?: Snippet; extraMenu?: () => MenuItem[] } = $props();
 
   let diff = $state.raw<FileDiff | null>(null);
   let blob = $state.raw<BlobDiff | null>(null);
@@ -31,10 +33,23 @@
   const showSvg = $derived(svgView && isSvgPath(spec.path) && !!diff && !diff.binary);
 
   const mode = $derived(settings.data.diffMode);
-  /** Changed-word segments per hunk, per line index. */
+  /** Changed-word segments per hunk, per line index. The inline layout is made of them, so it ignores the "highlight changed words" setting. */
   const words = $derived<Map<number, Seg[]>[] | null>(
-    diff && settings.data.wordDiff && !diff.binary ? diff.hunks.map((h) => intraLine(h.lines)) : null,
+    diff && (settings.data.wordDiff || mode === 'inline') && !diff.binary ? diff.hunks.map((h) => intraLine(h.lines)) : null,
   );
+  const noWords = new Map<number, Seg[]>();
+
+  /** One line's worth of pieces for an inline `chg` row: old and new text interleaved, syntax classes kept. */
+  function inlinePieces(hi: number, r: InlineRow) {
+    const sa = words?.[hi]?.get(r.old!);
+    const sb = words?.[hi]?.get(r.line);
+    if (!sa || !sb) return [];
+    const ta = syntax?.[hi]?.[r.old!];
+    const tb = syntax?.[hi]?.[r.line];
+    const a: Piece[] = ta?.length ? overlay(ta, sa) : sa.map((s) => ({ ...s, cls: '' }));
+    const b: Piece[] = tb?.length ? overlay(tb, sb) : sb.map((s) => ({ ...s, cls: '' }));
+    return mergeInline(a, b);
+  }
 
   const lang = $derived(settings.data.syntaxHighlight ? languageFor(spec.path) : null);
   $effect(() => {
@@ -147,6 +162,22 @@
     lastPick = { h, i };
   }
 
+  /** Pick or unpick every line of an inline row (a merged row holds a removed and an added line). */
+  function toggleRow(h: number, ids: number[], range: boolean) {
+    if (range && lastPick?.h === h) {
+      toggle(h, lastPick.i > ids[0] ? ids[0] : ids[ids.length - 1], true);
+      return;
+    }
+    const on = !ids.every((n) => picked.has(`${h}:${n}`));
+    const next = new Set(picked);
+    for (const n of ids) {
+      if (on) next.add(`${h}:${n}`);
+      else next.delete(`${h}:${n}`);
+    }
+    picked = next;
+    lastPick = { h, i: ids[ids.length - 1] };
+  }
+
   function hunkLines(h: number): number[] {
     return diff!.hunks[h].lines.flatMap((l, i) => (changeable(l.kind) ? [i] : []));
   }
@@ -232,8 +263,28 @@
     }
   }
 
-  function setMode(m: 'unified' | 'split') {
+  function setMode(m: 'unified' | 'split' | 'inline') {
     settings.update({ diffMode: m });
+  }
+
+  /** The compact bar's "more" menu: everything the full header shows as buttons and fields. */
+  function moreMenu(e: MouseEvent) {
+    const check = (on: boolean) => (on ? '✓ ' : '');
+    const custom = integrations.forContext('files');
+    menu.toggle({
+      at: e.currentTarget as HTMLElement,
+      items: [
+        ...(extraMenu?.() ?? []),
+        { label: t('diff.editor'), icon: 'pencil', title: t('diff.editorTitle'), run: openEditor },
+        { label: t('diff.difftool'), icon: 'external', run: openDifftool },
+        ...custom.map((i): MenuItem => ({ label: i.cmd.title, icon: 'terminal', run: () => integrations.start(i.cmd, i.source, $state.snapshot(selection)) })),
+        ...(diff && !diff.binary && isSvgPath(spec.path) ? [{ label: check(svgView) + t('diff.svgImage'), icon: 'eye' as const, run: () => (svgView = !svgView) }] : []),
+        { header: t('diff.context') },
+        ...[0, 3, 10, 25].map((n): MenuItem => ({ label: check(repo.diffContext === n) + n, run: () => (repo.diffContext = n) })),
+        { separator: true },
+        { label: check(repo.diffIgnoreWs) + t('diff.ignoreWs'), run: () => (repo.diffIgnoreWs = !repo.diffIgnoreWs) },
+      ],
+    });
   }
 
   const sigil = { context: ' ', add: '+', del: '-', meta: '' } as const;
@@ -292,9 +343,7 @@
   {/if}
 {/snippet}
 
-<div class="diff" aria-label="Diff of {spec.path}">
-  <div class="head mono">
-    <span class="path">{spec.path}</span>
+{#snippet lineActions()}
     {#if canPick && pickedCount > 0 && diff}
       <button class="btn" onclick={() => apply(selectionFor(diff!.hunks.map((_, i) => i), false))}>
         {staged ? 'Unstage' : 'Stage'} {pickedCount} {pickedCount === 1 ? 'line' : 'lines'}
@@ -312,21 +361,49 @@
         To new commit
       </button>
     {/if}
+{/snippet}
+
+{#snippet layoutControls()}
+    {#if !diff?.binary && !showSvg}
+      <span class="seg" role="group" aria-label="Diff layout">
+        <button class:on={mode === 'unified'} aria-pressed={mode === 'unified'} onclick={() => setMode('unified')}>{t('diff.unified')}</button>
+        <button class:on={mode === 'split'} aria-pressed={mode === 'split'} onclick={() => setMode('split')}>{t('diff.split')}</button>
+        <button class:on={mode === 'inline'} aria-pressed={mode === 'inline'} title={t('diff.inlineTitle')} onclick={() => setMode('inline')}>{t('diff.inline')}</button>
+      </span>
+      <button class="btn wrapbtn" class:on={settings.data.wrapDiff} aria-pressed={settings.data.wrapDiff} title={t('diff.wrapTitle')} onclick={() => settings.update({ wrapDiff: !settings.data.wrapDiff })}>{t('diff.wrap')}</button>
+    {/if}
+{/snippet}
+
+{#snippet expandButton()}
+    {#if onexpand}
+      {@const label = expanded ? t('diff.collapseTitle') : t('diff.expandTitle')}
+      <button class="ib xs" aria-pressed={expanded} aria-label={label} title={label} onclick={onexpand}><Icon name={expanded ? 'collapse' : 'expand'} size={14} /></button>
+    {/if}
+{/snippet}
+
+<div class="diff" aria-label="Diff of {spec.path}">
+  {#if lead}
+    <div class="head compact">
+      {@render lead()}
+      {@render layoutControls()}
+      <button class="ib xs" aria-haspopup="menu" aria-label={t('diff.more')} title={t('diff.more')} onclick={moreMenu}><Icon name="more" size={14} /></button>
+      {@render expandButton()}
+    </div>
+    {#if (canPick || canRemove) && pickedCount > 0}<div class="head picks">{@render lineActions()}</div>{/if}
+  {:else}
+  <div class="head mono">
+    <span class="path">{spec.path}</span>
+    {@render lineActions()}
     {#if diff && !diff.binary && isSvgPath(spec.path)}
       <span class="seg" role="group" aria-label={t('diff.svgView')}>
         <button class:on={!svgView} aria-pressed={!svgView} onclick={() => (svgView = false)}>{t('diff.svgText')}</button>
         <button class:on={svgView} aria-pressed={svgView} onclick={() => (svgView = true)}>{t('diff.svgImage')}</button>
       </span>
     {/if}
-    {#if !diff?.binary && !showSvg}
-      <span class="seg" role="group" aria-label="Diff layout">
-        <button class:on={mode === 'unified'} aria-pressed={mode === 'unified'} onclick={() => setMode('unified')}>{t('diff.unified')}</button>
-        <button class:on={mode === 'split'} aria-pressed={mode === 'split'} onclick={() => setMode('split')}>{t('diff.split')}</button>
-      </span>
-    {/if}
+    {@render layoutControls()}
     <CustomMenu context="files" {selection} />
     <button class="btn" title={t('diff.editorTitle')} onclick={openEditor}>{t('diff.editor')}</button>
-    <button class="btn" title="Open this file in your configured git difftool" onclick={openDifftool}>Difftool</button>
+    <button class="btn" title="Open this file in your configured git difftool" onclick={openDifftool}>{t('diff.difftool')}</button>
     <label class="opt" title="Lines of context around each change">
       Context
       <select bind:value={repo.diffContext} aria-label="Diff context lines">
@@ -336,11 +413,9 @@
     <label class="opt" title="Ignore whitespace changes">
       <input type="checkbox" bind:checked={repo.diffIgnoreWs} /> Ignore whitespace
     </label>
-    {#if onexpand}
-      {@const label = expanded ? t('diff.collapseTitle') : t('diff.expandTitle')}
-      <button class="ib xs" aria-pressed={expanded} aria-label={label} title={label} onclick={onexpand}><Icon name={expanded ? 'collapse' : 'expand'} size={14} /></button>
-    {/if}
+    {@render expandButton()}
   </div>
+  {/if}
   {#if toolError}<div class="msg err" role="alert">{toolError}</div>{/if}
   {#if error}
     <div class="msg err">{error}</div>
@@ -356,7 +431,7 @@
   {:else if diff.hunks.length === 0}
     <div class="msg">No textual changes</div>
   {:else}
-    <div class="body" class:split={mode === 'split'}>
+    <div class="body" class:split={mode === 'split'} class:wrap={settings.data.wrapDiff}>
       <!-- A new diff rebuilds the hunks, so each header's viewport observer starts afresh. -->
       {#key diff}
       {#each diff.hunks as h, hi}
@@ -385,6 +460,26 @@
               </div>
             {/if}
           {/each}
+        {:else if mode === 'inline'}
+          {#each inlineRows(h.lines, words?.[hi] ?? noWords) as r}
+            {@const l = h.lines[r.line]}
+            {#if r.kind === 'meta'}
+              <div class="ln meta"><span class="tx">{l.text}</span></div>
+            {:else}
+              {@const ids = r.kind === 'chg' ? [r.old!, r.line] : [r.line]}
+              {@const oldNo = (r.kind === 'chg' ? h.lines[r.old!] : l).old_no}
+              <div class="ln i{r.kind}" class:picked={ids.some((n) => picked.has(`${hi}:${n}`))}>
+                {#if canSelect && r.kind !== 'ctx'}
+                  <button class="no pick" aria-pressed={ids.every((n) => picked.has(`${hi}:${n}`))} aria-label="Select line {l.new_no ?? oldNo}" title="Click to select; shift-click for a range" onclick={(e) => toggleRow(hi, ids, e.shiftKey)}>{oldNo ?? ''}</button>
+                  <button class="no pick" tabindex="-1" aria-hidden="true" onclick={(e) => toggleRow(hi, ids, e.shiftKey)}>{l.new_no ?? ''}</button>
+                {:else}
+                  <span class="no">{oldNo ?? ''}</span><span class="no">{l.new_no ?? ''}</span>
+                {/if}
+                <span class="sg">{r.kind === 'chg' ? '~' : sigil[l.kind]}</span>
+                <span class="tx">{#if r.kind === 'chg'}{#each inlinePieces(hi, r) as p}<span class="{p.cls} {p.op === 'same' ? '' : `iw ${p.op}`}">{p.text}</span>{/each}{:else if r.kind === 'ctx'}{@render txt(hi, r.line, l.text)}{:else}<span class="iw {r.kind}">{@render txt(hi, r.line, l.text)}</span>{/if}</span>
+              </div>
+            {/if}
+          {/each}
         {:else}
           {#each h.lines as l, li}
             <div class="ln {l.kind}" class:picked={picked.has(`${hi}:${li}`)}>
@@ -409,6 +504,9 @@
   .diff { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .head { font: 12.5px var(--ui); min-height: 46px; padding: 7px 12px 7px 16px; border-bottom: 1px solid var(--line); color: var(--dim); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .head .btn { height: 26px; padding: 0 9px; font-size: 12px; }
+  .head.compact { padding: 7px 10px; gap: 6px; background: var(--bg2); }
+  .head.picks { min-height: 0; padding: 6px 10px; }
+  .wrapbtn.on { color: var(--amber); border-color: var(--amber-line); }
   .path { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px var(--mono); color: var(--ink); }
   .opt { display: flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; }
   .msg-in { background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 6px; padding: 2px 6px; font-size: 11px; width: 180px; }
@@ -432,10 +530,23 @@
   .wd { border-radius: 2px; }
   .add .wd { background: color-mix(in srgb, var(--green) 38%, transparent); }
   .del .wd { background: color-mix(in srgb, var(--red) 38%, transparent); }
+  /* Inline layout: no line backgrounds, only the changed text is marked. */
+  .ln.ichg .sg { color: var(--amber); }
+  .ln.iadd .sg { color: var(--green); }
+  .ln.idel .sg { color: var(--red); }
+  .iw { border-radius: 3px; }
+  .iw.add { background: color-mix(in srgb, var(--green) 34%, transparent); }
+  .iw.del { background: color-mix(in srgb, var(--red) 32%, transparent); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--red) 70%, transparent); }
+  .ln.iadd .iw.add { background: color-mix(in srgb, var(--green) 18%, transparent); }
+  .ln.idel .iw.del { background: color-mix(in srgb, var(--red) 16%, transparent); }
   .sr { display: grid; grid-template-columns: 1fr 1fr; min-width: max-content; }
   .half { display: flex; white-space: pre; min-width: 0; border-right: 1px solid var(--line); }
   .half.blank { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--panel) 6px 12px); }
   .body.split .half .tx { overflow: hidden; }
+  /* Wrapped: rows fit the panel and long lines break inside their own column. */
+  .body.wrap .ln, .body.wrap .sr { min-width: 0; }
+  .body.wrap .sr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .body.wrap .tx { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg { padding: 24px 16px; color: var(--faint); font-style: italic; }
   .msg.err { color: var(--red); font-style: normal; }
   .bin { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }

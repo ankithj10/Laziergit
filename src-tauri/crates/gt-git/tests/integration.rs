@@ -97,6 +97,7 @@ fn diff_staged_unstaged_untracked_and_commit() {
     assert!(log[0].refs.iter().any(|r| r.contains("main")));
     let files = repo.commit_files(&log[0].oid).unwrap();
     assert_eq!(files.len(), 1);
+    assert!(files[0].additions.is_some() && files[0].deletions.is_some());
     let d = repo
         .diff(&DiffSpec::Commit {
             oid: log[0].oid.clone(),

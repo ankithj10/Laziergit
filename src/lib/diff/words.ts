@@ -127,6 +127,87 @@ export function splitRows(lines: Pick<DiffLine, 'kind'>[]): SplitRow[] {
   return rows;
 }
 
+export interface InlineRow {
+  /** `chg`: a removed and an added line shown as one; `ctx`/`add`/`del`: a single line; `meta`: "\ No newline". */
+  kind: 'ctx' | 'add' | 'del' | 'chg' | 'meta';
+  /** Index into the hunk's lines. For `chg` this is the added line; `old` is the removed one. */
+  line: number;
+  old?: number;
+}
+
+/**
+ * Rows for the inline layout. A removed line and the added line it was word-diffed against become one `chg` row;
+ * every other line keeps a row of its own. `words` is the result of {@link intraLine} for the same lines.
+ */
+export function inlineRows(lines: Pick<DiffLine, 'kind'>[], words: Map<number, unknown>): InlineRow[] {
+  const rows: InlineRow[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const k = lines[i].kind;
+    if (k === 'context' || k === 'meta') {
+      rows.push({ kind: k === 'meta' ? 'meta' : 'ctx', line: i });
+      i++;
+      continue;
+    }
+    const dels: number[] = [];
+    const adds: number[] = [];
+    while (i < lines.length && lines[i].kind === 'del') dels.push(i++);
+    while (i < lines.length && lines[i].kind === 'add') adds.push(i++);
+    for (let r = 0; r < Math.max(dels.length, adds.length); r++) {
+      const d = dels[r];
+      const a = adds[r];
+      if (d !== undefined && a !== undefined && words.has(d) && words.has(a)) rows.push({ kind: 'chg', line: a, old: d });
+      else {
+        if (d !== undefined) rows.push({ kind: 'del', line: d });
+        if (a !== undefined) rows.push({ kind: 'add', line: a });
+      }
+    }
+  }
+  return rows;
+}
+
+export type InlinePiece<T> = T & { op: 'same' | 'del' | 'add' };
+
+/**
+ * Interleave the old and new versions of a line into one run of pieces. `a` and `b` are the two sides' segments
+ * (possibly cut further, e.g. by syntax tokens); unchanged text is emitted once, taking its extra fields from `b`.
+ */
+export function mergeInline<T extends Seg>(a: T[], b: T[]): InlinePiece<T>[] {
+  const out: InlinePiece<T>[] = [];
+  let i = 0;
+  let j = 0;
+  let oa = 0; // offset into a[i]
+  let ob = 0; // offset into b[j]
+  while (i < a.length || j < b.length) {
+    if (i < a.length && a[i].changed) {
+      out.push({ ...a[i], text: a[i].text.slice(oa), op: 'del' });
+      i++;
+      oa = 0;
+    } else if (j < b.length && b[j].changed) {
+      out.push({ ...b[j], text: b[j].text.slice(ob), op: 'add' });
+      j++;
+      ob = 0;
+    } else if (i < a.length && j < b.length) {
+      const take = Math.min(a[i].text.length - oa, b[j].text.length - ob);
+      out.push({ ...b[j], text: b[j].text.slice(ob, ob + take), op: 'same' });
+      oa += take;
+      ob += take;
+      if (oa >= a[i].text.length) (i++, (oa = 0));
+      if (ob >= b[j].text.length) (j++, (ob = 0));
+    } else if (i < a.length) {
+      // Unchanged text left on only one side: cannot happen for a real word diff, but never drop text.
+      out.push({ ...a[i], text: a[i].text.slice(oa), op: 'same' });
+      i++;
+      oa = 0;
+    } else {
+      out.push({ ...b[j], text: b[j].text.slice(ob), op: 'same' });
+      j++;
+      ob = 0;
+    }
+  }
+  return out.filter((p) => p.text);
+}
+
 /** 1536 -> "1.5 KB". */
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;

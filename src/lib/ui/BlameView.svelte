@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { errorMessage, ipc, type BlameLine } from '../ipc';
   import { highlightLines, languageFor } from '../diff/syntax';
   import { highlighter, loadHighlighter } from '../diff/highlighter.svelte';
@@ -10,7 +11,9 @@
     path,
     rev = null,
     onselect,
-  }: { root: string; path: string; rev?: string | null; onselect?: (oid: string) => void } = $props();
+    lead,
+    tools,
+  }: { root: string; path: string; rev?: string | null; onselect?: (oid: string) => void; lead?: Snippet; tools?: Snippet } = $props();
 
   let lines = $state<BlameLine[]>([]);
   let error = $state<string | null>(null);
@@ -51,7 +54,11 @@
 </script>
 
 <div class="blame" aria-label="Blame of {path}">
-  <div class="head mono"><span class="path">{path}</span>{#if rev}<span class="rev">at {rev.slice(0, 7)}</span>{/if}</div>
+  {#if lead}
+    <div class="head compact">{@render lead()}{#if rev}<span class="rev mono">at {rev.slice(0, 7)}</span>{/if}{@render tools?.()}</div>
+  {:else}
+    <div class="head mono"><span class="path">{path}</span>{#if rev}<span class="rev">at {rev.slice(0, 7)}</span>{/if}</div>
+  {/if}
   {#if error}
     <div class="msg err">{error}</div>
   {:else if loading}
@@ -82,8 +89,9 @@
 </div>
 
 <style>
-  .blame { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .blame { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .head { padding: 8px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  .head.compact { padding: 7px 10px; gap: 6px; align-items: center; background: var(--bg2); min-height: 46px; }
   .path { flex: 1; }
   .rev { color: var(--faint); }
   .msg { padding: 16px; color: var(--faint); font-style: italic; }

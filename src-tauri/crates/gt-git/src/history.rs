@@ -100,7 +100,39 @@ impl Repo {
             v.push(CommitFile {
                 path: path.to_string(),
                 status: status.to_string(),
+                additions: None,
+                deletions: None,
             });
+        }
+        // Line counts only label the file list, so a failure here leaves them blank.
+        if let Ok(out) = self.git.read(
+            &self.root,
+            [
+                "diff-tree",
+                "--no-commit-id",
+                "--numstat",
+                "-r",
+                "-z",
+                "--root",
+                "--no-renames",
+                oid,
+            ],
+        ) {
+            let s = out.stdout_str();
+            let counts: std::collections::HashMap<&str, (&str, &str)> = s
+                .split('\0')
+                .filter_map(|rec| {
+                    let mut f = rec.splitn(3, '\t');
+                    let (add, del, path) = (f.next()?, f.next()?, f.next()?);
+                    Some((path, (add, del)))
+                })
+                .collect();
+            for file in &mut v {
+                if let Some((add, del)) = counts.get(file.path.as_str()) {
+                    file.additions = add.parse().ok();
+                    file.deletions = del.parse().ok();
+                }
+            }
         }
         Ok(v)
     }
