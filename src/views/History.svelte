@@ -2,9 +2,10 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import { pane } from '../lib/stores/pane.svelte';
   import { historyCache as cache } from '../lib/stores/historyCache';
+  import { commitCache } from '../lib/stores/commitCache';
   import { registerAction } from '../lib/keymap/actions.svelte';
   import { errorMessage, ipc, type CommitEntry, type CommitFile, type HistoryAction } from '../lib/ipc';
-  import { layoutGraph } from '../lib/graph';
+  import { GraphLayout } from '../lib/graph';
   import { confirmDialog } from '../lib/stores/confirm.svelte';
   import { menu, type MenuItem } from '../lib/stores/menu.svelte';
   import { repo, saveScope } from '../lib/stores/repo.svelte';
@@ -166,23 +167,32 @@
 
   async function select(c: CommitEntry) {
     selected = c;
-    files = [];
-    loadedFiles = null;
-    filePath = null;
-    body = '';
     rewording = moving = bisecting = false;
     identity = null;
     const root = repo.root;
     if (!root) return;
-    try {
-      const [f, msg] = await Promise.all([ipc.commitFiles(root, c.oid), ipc.commitMessage(root, c.oid).catch(() => '')]);
-      if (selected?.oid !== c.oid) return;
-      files = f;
+    // A commit seen before paints in the same frame; only a new one waits on git.
+    const hit = commitCache.peek(root, c.oid);
+    if (hit) {
+      files = hit.files;
       loadedFiles = c.oid;
-      filePath = f[0]?.path ?? null;
-      body = msg.split('\n').slice(1).join('\n').trim();
+      filePath = hit.files[0]?.path ?? null;
+      body = hit.body;
+      return;
+    }
+    files = [];
+    loadedFiles = null;
+    filePath = null;
+    body = '';
+    try {
+      const d = await commitCache.load(root, c.oid);
+      if (selected?.oid !== c.oid) return;
+      files = d.files;
+      loadedFiles = c.oid;
+      filePath = d.files[0]?.path ?? null;
+      body = d.body;
     } catch (e) {
-      error = errorMessage(e);
+      if (selected?.oid === c.oid) error = errorMessage(e);
     }
   }
 
@@ -564,11 +574,27 @@
   // ---- graph ----
   const filtered = $derived(!!search.trim() || !!pathFilter.trim());
   /** A filtered list has gaps between parents and children, so it gets plain dots instead of lanes. */
-  const graph = $derived(filtered ? null : layoutGraph(commits));
+  /** The layout built so far and the commits it covers. A page appended to the same list only lays out the new rows. */
+  let layout: { g: GraphLayout; src: CommitEntry[] } | null = null;
+  const graph = $derived.by(() => {
+    if (filtered) return null;
+    const list = commits;
+    let g = layout?.g;
+    const src = layout?.src;
+    if (g && src && src.length <= list.length && src.every((c, i) => c === list[i])) {
+      if (src.length < list.length) g.extend(list.slice(src.length));
+    } else {
+      g = new GraphLayout();
+      g.extend(list);
+    }
+    layout = { g, src: list };
+    // A fresh object each run, so what reads it updates when rows were appended.
+    return { g, n: list.length };
+  });
   const LANE = 18;
   const rh = $derived(settings.data.density === 'compact' ? 30 : 36);
   /** One width for every row so subjects line up; very wide graphs are clipped rather than pushing text away. */
-  const gw = $derived(graph ? Math.min(12, Math.max(1, ...graph.map((r) => r.width))) * LANE + 14 : 36);
+  const gw = $derived(graph ? Math.min(12, Math.max(1, graph.g.maxWidth)) * LANE + 14 : 36);
   const lx = (lane: number) => 18 + lane * LANE;
   /** Rows lit by the hovered commit: itself, its parents and its children. */
   const kinIndex = $derived.by(() => {
@@ -613,9 +639,8 @@
     // Only the rows near the viewport are chained, so the path strings never cover the whole loaded history.
     const by = new Map<string, { child: number; parent: string; color: number; d: string; r0: number; r1: number }>();
     for (let r = winFirst; r < winLast; r++) {
-      const row = graph[r];
-      if (!row) break;
-      for (const s of row.segments) {
+      if (r >= graph.n) break;
+      for (const s of graph.g.segments(r)) {
         for (const child of s.kin) {
           const key = `${child}>${s.parent}`;
           const x1 = lx(s.x1);
@@ -672,7 +697,7 @@
           {/each}
           {#each windowRows as c, n (c.oid)}
             {@const i = winFirst + n}
-            {@const lane = graph[i]?.lane ?? 0}
+            {@const lane = graph.g.lane(i)}
             {@const col = `var(--l${lane % 5})`}
             {@const headc = isHeadCommit(c)}
             <g class="node" class:fade={drawing} class:rel={kinRows?.has(i)} style:animation-delay={drawing ? drawDelay(i) : null}>
@@ -685,7 +710,7 @@
       {/if}
       {#each windowRows as c, n (c.oid)}
         {@const i = winFirst + n}
-        {@const g = graph?.[i]}
+        {@const g = graph !== null && i < graph.n}
         <button class="cr" style:top="{i * rh}px" class:sel={selected?.oid === c.oid} role="option" aria-selected={selected?.oid === c.oid} data-oid={c.oid} onmouseenter={() => (hovered = i)} onclick={() => select(c)} oncontextmenu={(e) => rowMenu(e, c)}>
           {#if g}<span class="gcell"></span>{:else}
             <svg class="gr" width={gw} height={rh} aria-hidden="true"><circle cx="18" cy={rh / 2} r="4" style:fill="var(--bg)" style:stroke="var(--faint)" /></svg>

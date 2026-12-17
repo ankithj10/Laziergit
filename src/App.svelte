@@ -5,6 +5,7 @@
   import { integrations } from './lib/stores/integrations.svelte';
   import CommandDialog from './lib/ui/CommandDialog.svelte';
   import { historyCache } from './lib/stores/historyCache';
+  import { commitCache } from './lib/stores/commitCache';
   import { AutoFetcher, FETCH_TICK_MS } from './lib/stores/autoFetch';
   import { PrWatch } from './lib/stores/prWatch';
   import { ipc } from './lib/ipc';
@@ -322,7 +323,10 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       const hidden = document.visibilityState === 'hidden';
       document.documentElement.toggleAttribute('data-idle', hidden);
       // Rows of the tabs in the background are rebuilt from their first page when needed; the active tab keeps its own.
-      if (hidden) historyCache.trim(repo.root);
+      if (hidden) {
+        historyCache.trim(repo.root);
+        commitCache.clear();
+      }
       void ipc.setLowMemory(hidden).catch(() => {});
       if (!hidden) void repo.drainPending();
     };
@@ -338,7 +342,7 @@ Initialize a new repository in this folder?`, { confirmLabel: 'Initialize' })
       }
     }));
     track(ipc.onProgress((e) => {
-      if (e.root === repo.root) repo.progress = e.line;
+      repo.setProgress(e.root, e.line);
     }));
     track(ipc.onAuthPrompt((p) => auth.push(p)));
 

@@ -46,3 +46,39 @@ describe('layoutGraph', () => {
     expect(rows[2].segments.map((s) => s.kin)).toEqual([[0], [1]]);
   });
 });
+
+describe('GraphLayout', () => {
+  // A long history with side branches and merges, to cross several snapshot chunks.
+  const history = () => {
+    const list: { oid: string; parents: string[] }[] = [];
+    for (let i = 0; i < 1500; i++) {
+      const next = `m${i + 1}`;
+      if (i % 7 === 3) list.push(c(`m${i}`, next, `s${i}`), c(`s${i}`, next));
+      else list.push(c(`m${i}`, next));
+    }
+    return list;
+  };
+
+  it('gives the same rows when pages are appended as when laid out at once', async () => {
+    const { GraphLayout } = await import('./graph');
+    const all = history();
+    const whole = layoutGraph(all);
+    const g = new GraphLayout();
+    for (let i = 0; i < all.length; i += 300) g.extend(all.slice(i, i + 300));
+    expect(g.length).toBe(all.length);
+    // Visit rows out of order so chunks are rebuilt after eviction.
+    for (const i of [1400, 5, 700, 260, 255, 1499, 0, 900]) expect(g.row(i)).toEqual(whole[i]);
+    expect(g.maxWidth).toBe(Math.max(...whole.map((r) => r.width)));
+  });
+
+  it('refreshes the tail chunk after a page lands', async () => {
+    const { GraphLayout } = await import('./graph');
+    const all = history();
+    const g = new GraphLayout();
+    g.extend(all.slice(0, 300));
+    g.segments(299);
+    g.extend(all.slice(300, 600));
+    expect(g.row(299)).toEqual(layoutGraph(all.slice(0, 600))[299]);
+    expect(g.row(580)).toEqual(layoutGraph(all.slice(0, 600))[580]);
+  });
+});

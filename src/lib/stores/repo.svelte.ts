@@ -1,6 +1,7 @@
 import { settings } from '../settings/settings.svelte';
 import { sameJson } from '../equal';
 import { historyCache } from './historyCache';
+import { commitCache } from './commitCache';
 import { t } from '../i18n';
 import { confirmDialog } from './confirm.svelte';
 import { layout } from './layout.svelte';
@@ -62,7 +63,10 @@ function headMoved(prev: RepoStatus, next: RepoStatus): boolean {
 class RepoStore {
   status = $state.raw<RepoStatus | null>(null);
   error = $state<string | null>(null);
-  busy = $state(false);
+  /** Per-tab, so an operation running in one tab never shows (or blocks) another. Read through `busy`, `syncing`, `progress`. */
+  private busyBy = $state<Record<string, boolean>>({});
+  private syncingBy = $state<Record<string, 'fetch' | 'pull' | 'push'>>({});
+  private progressBy = $state<Record<string, string>>({});
   recent = $state<string[]>(loadRecent());
   /** Roots of the open repositories, in tab order. The backend keeps one handle (and watcher) per tab. */
   tabs = $state<string[]>([]);
@@ -102,8 +106,29 @@ class RepoStore {
   /** Set when the folder just opened is not a repository, so the UI can offer `git init`. */
   notARepo = $state<string | null>(null);
   /** Network operation in flight, and its latest progress line ("Receiving objects: 45%"). */
-  syncing = $state<'fetch' | 'pull' | 'push' | null>(null);
-  progress = $state<string | null>(null);
+  get busy(): boolean {
+    return !!this.root && !!this.busyBy[this.root];
+  }
+  get syncing(): 'fetch' | 'pull' | 'push' | null {
+    return (this.root && this.syncingBy[this.root]) || null;
+  }
+  get progress(): string | null {
+    return (this.root && this.progressBy[this.root]) || null;
+  }
+  private setBusy(root: string | null, on: boolean) {
+    if (root === null) return;
+    if (on) this.busyBy[root] = true;
+    else delete this.busyBy[root];
+  }
+  private setSyncing(root: string, kind: 'fetch' | 'pull' | 'push' | null) {
+    if (kind) this.syncingBy[root] = kind;
+    else delete this.syncingBy[root];
+    delete this.progressBy[root];
+  }
+  /** A progress line from a running network command of tab `root`. */
+  setProgress(root: string, line: string) {
+    if (this.syncingBy[root]) this.progressBy[root] = line;
+  }
   /** Commits copied for cherry-pick, in the order they were added. */
   copied = $state<string[]>([]);
   /** The running bisect session, or null. */
@@ -154,8 +179,8 @@ class RepoStore {
   /** Run an IPC call that returns fresh status; surface failures instead of throwing. */
   private async run(fn: () => Promise<RepoStatus>, guard?: number): Promise<boolean> {
     this.notARepo = null;
-    this.busy = true;
     const from = this.root;
+    this.setBusy(from, true);
     try {
       const next = await fn();
       if (guard !== undefined && guard !== this.switchSeq) {
@@ -198,7 +223,7 @@ class RepoStore {
       }
       return false;
     } finally {
-      this.busy = false;
+      this.setBusy(from, false);
       void this.refreshLog();
     }
   }
@@ -350,7 +375,11 @@ class RepoStore {
     // Show the cached tab immediately, then revalidate in the background.
     const seq = ++this.switchSeq;
     this.saveSnapshot();
-    this.applySnapshot(snap);
+    // Background fetches keep `counts` fresher than the snapshot's status: carry them over so the tab's
+    // ahead/behind arrows do not flash back to old values until the revalidating status arrives.
+    const c = this.counts[root];
+    const b = snap.status.branch;
+    this.applySnapshot(c && (c.ahead !== b.ahead || c.behind !== b.behind) ? { ...snap, status: { ...snap.status, branch: { ...b, ahead: c.ahead, behind: c.behind } } } : snap);
     this.error = null;
     this.notARepo = null;
     this.statusRev++;
@@ -376,7 +405,11 @@ class RepoStore {
     this.outdated.delete(root);
     delete this.fetchErrors[root];
     delete this.counts[root];
+    delete this.busyBy[root];
+    delete this.syncingBy[root];
+    delete this.progressBy[root];
     historyCache.delete(root);
+    commitCache.dropRoot(root);
     try {
       await ipc.closeRepo(root);
     } catch {
@@ -883,8 +916,8 @@ class RepoStore {
 
   /** Run a network call with the fetch/push spinner and cancel support. */
   private async networked<T>(kind: 'fetch' | 'push', fn: () => Promise<T>): Promise<T | null> {
-    this.syncing = kind;
-    this.progress = null;
+    const root = this.root;
+    if (root) this.setSyncing(root, kind);
     try {
       const v = await fn();
       this.error = null;
@@ -895,8 +928,7 @@ class RepoStore {
       else this.error = errorMessage(e);
       return null;
     } finally {
-      this.syncing = null;
-      this.progress = null;
+      if (root) this.setSyncing(root, null);
       void this.refreshLog();
     }
   }
@@ -1112,14 +1144,13 @@ class RepoStore {
   async deleteRemoteBranch(name: string): Promise<boolean> {
     const root = this.root;
     if (!root) return false;
-    this.syncing = 'push';
+    this.setSyncing(root, 'push');
     try {
       const ok = await this.run(() => ipc.deleteRemoteBranch(root, name));
       if (ok) this.notify(`Deleted ${name} on the remote`);
       return ok;
     } finally {
-      this.syncing = null;
-      this.progress = null;
+      this.setSyncing(root, null);
     }
   }
 
@@ -1151,13 +1182,13 @@ class RepoStore {
   async sync(op: 'fetch' | 'pull' | 'push', force = false, strategy: PullStrategy | null = null) {
     const root = this.root;
     if (!root) return;
-    this.syncing = op;
-    this.progress = null;
+    this.setSyncing(root, op);
     const tip = this.status?.branch.oid;
     const fn = op === 'fetch' ? () => ipc.fetch(root) : op === 'pull' ? () => ipc.pull(root, strategy) : () => ipc.push(root, force);
     try {
       if (await this.run(fn)) {
-        this.historyRev++;
+        // Another tab is on screen by now: the result was parked for the tab and reloads when it is shown again.
+        if (this.root === root) this.historyRev++;
         // Not when already up to date, or when another tab is on screen by now.
         if (op === 'pull' && this.root === root && this.status?.branch.oid !== tip) this.pulledRev++;
         this.notify(op === 'fetch' ? 'Fetched' : op === 'pull' ? 'Pulled' : 'Pushed');
@@ -1166,7 +1197,7 @@ class RepoStore {
         this.error = null;
         const pick = await confirmDialog.choose(t('cf.pullDiverged.title'), t('cf.pullDiverged.body', { upstream: this.status?.branch.upstream ?? t('cf.forcePush.upstream') }), [t('cf.pullDiverged.merge'), t('cf.pullDiverged.rebase')]);
         if (pick !== null) {
-          this.syncing = null;
+          this.setSyncing(root, null);
           await this.sync('pull', false, pick === 0 ? 'merge' : 'rebase');
         }
       } else if (op === 'push' && !force && /non-fast-forward|fetch first|\[rejected\]/i.test(this.error ?? '')) {
@@ -1178,19 +1209,18 @@ class RepoStore {
           { confirmLabel: t('cf.forcePush'), danger: true },
         );
         if (ok) {
-          this.syncing = null;
+          this.setSyncing(root, null);
           await this.sync('push', true);
         }
       }
     } finally {
-      this.syncing = null;
-      this.progress = null;
+      this.setSyncing(root, null);
     }
   }
 
   /** Whether a background fetch may start: nothing else is running and the repository is not mid-operation. */
   canAutoFetch(root: string): boolean {
-    if (this.busy || this.syncing) return false;
+    if (this.busyBy[root] || this.syncingBy[root]) return false;
     if (root === this.root) return !this.status?.operation && this.remotes.length > 0;
     // A background tab's lists may not have loaded, so its remotes are not checked: with none, fetch does nothing.
     return !this.snapshots.get(root)?.status.operation;
@@ -1271,16 +1301,14 @@ class RepoStore {
   async pushStack(force: boolean) {
     const root = this.root;
     if (!root) return;
-    this.syncing = 'push';
-    this.progress = null;
+    this.setSyncing(root, 'push');
     try {
       if (await this.run(() => ipc.pushStack(root, force))) {
         this.historyRev++;
         this.notify('Stack pushed');
       }
     } finally {
-      this.syncing = null;
-      this.progress = null;
+      this.setSyncing(root, null);
     }
   }
 

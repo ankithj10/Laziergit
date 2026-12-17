@@ -1,6 +1,9 @@
 use crate::diff;
 use crate::repo::{check_arg, Repo};
 use gt_core::{brand, AppError, AppResult, ChangeKind, CommitEntry, CommitFile, DiffOptions, DiffSpec, FileDiff};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e";
 
@@ -27,6 +30,40 @@ pub fn parse_log(raw: &str) -> Vec<CommitEntry> {
 
 fn is_unborn(e: &AppError) -> bool {
     matches!(e, AppError::Unknown(m) if m.contains("does not have any commits"))
+}
+
+/// A first page slower than this means `--topo-order` is walking a large history.
+const SLOW_FIRST_PAGE: Duration = Duration::from_millis(400);
+
+/// Repositories already checked for a commit-graph this session, so a slow page never spawns it twice.
+static COMMIT_GRAPH_TRIED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+impl Repo {
+    /// `--topo-order` has to walk the whole history before it can emit a commit, unless the repository has a
+    /// commit-graph file (generation numbers let git stop early). Write one in the background when the first
+    /// page was slow and none exists. Best effort: any failure just leaves paging as slow as it was.
+    fn ensure_commit_graph(&self) {
+        {
+            let mut tried = COMMIT_GRAPH_TRIED.lock().unwrap_or_else(|e| e.into_inner());
+            if tried.contains(&self.root) {
+                return;
+            }
+            tried.push(self.root.clone());
+        }
+        let (git, root) = (self.git.clone(), self.root.clone());
+        std::thread::spawn(move || {
+            let has = |rel: &str| {
+                git.read(&root, ["rev-parse", "--git-path", rel])
+                    .ok()
+                    .map(|o| root.join(o.stdout_str().trim()))
+                    .is_some_and(|p| p.exists())
+            };
+            if has("objects/info/commit-graph") || has("objects/info/commit-graphs") {
+                return;
+            }
+            let _ = git.write(&root, ["commit-graph", "write", "--reachable"]);
+        });
+    }
 }
 
 impl Repo {
@@ -71,7 +108,12 @@ impl Repo {
             check_arg("path", p)?;
             args.extend(["--".into(), p.to_string()]);
         }
-        match self.git.read(&self.root, args) {
+        let started = Instant::now();
+        let result = self.git.read(&self.root, args);
+        if skip == 0 && search.is_none_or(str::is_empty) && path.is_none_or(str::is_empty) && started.elapsed() > SLOW_FIRST_PAGE {
+            self.ensure_commit_graph();
+        }
+        match result {
             Ok(o) => Ok(parse_log(&o.stdout_str())),
             Err(e) if is_unborn(&e) => Ok(Vec::new()),
             Err(e) => Err(e),
