@@ -34,6 +34,7 @@
 
   onMount(() => {
     void integrations.loadEditors();
+    void integrations.loadAiProviders();
     void integrations.loadCommandsPath();
     if (update.reveal) {
       update.reveal = false;
@@ -407,6 +408,20 @@
             <span><span class="t">{t('settings.prImages')}</span><span class="d">{t('settings.prImages.note')}</span></span>
             <span class="c">{@render toggle(settings.data.prImages, (v) => settings.update({ prImages: v }), !settings.data.showPrState)}</span>
           </label>
+          <label class="set" class:mod={isMod('aiCommit')}>
+            <span><span class="t">{t('settings.ai')}<span class="pill amb exp">{t('settings.experimental')}</span>{#if settings.locked('aiCommit')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.ai.note')}</span></span>
+            <span class="c">{@render toggle(settings.data.aiCommit, (v) => settings.update({ aiCommit: v }), settings.locked('aiCommit'))}</span>
+          </label>
+          <label class="set" class:mod={isMod('aiProvider')}>
+            <span><span class="t">{t('settings.aiProvider')}{#if settings.locked('aiProvider')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.aiProvider.note')}</span></span>
+            <select class="c" value={settings.data.aiProvider} disabled={!settings.data.aiCommit || settings.locked('aiProvider')} onchange={(e) => settings.update({ aiProvider: e.currentTarget.value })}>
+              {#each integrations.aiProviders as p (p.id)}
+                <option value={p.id}>{p.label}{p.available ? '' : ` (${t('settings.editor.notFound')})`}</option>
+              {:else}
+                <option value={settings.data.aiProvider}>{settings.data.aiProvider}</option>
+              {/each}
+            </select>
+          </label>
           <label class="set" class:mod={isMod('autoFetch')}>
             <span><span class="t">{t('settings.autoFetch')}{#if settings.locked('autoFetch')}<span class="pill">set by file</span>{/if}</span><span class="d">{t('settings.autoFetch.note')}</span></span>
             <span class="c">{@render toggle(settings.data.autoFetch, (v) => settings.update({ autoFetch: v }), settings.locked('autoFetch'))}</span>
@@ -576,6 +591,7 @@
   .navlink.on::before { content: ''; position: absolute; left: -9px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--amber); }
   .navlink .pill { margin-left: auto; }
   .pill { font: 600 10px var(--mono); padding: 2px 7px; border-radius: 99px; border: 1px solid var(--line2); color: var(--faint); white-space: nowrap; }
+  .pill.exp { margin-left: 8px; vertical-align: 1px; }
   .pill.amb { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
 
   /* Right pane */

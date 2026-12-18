@@ -300,3 +300,21 @@ pub struct PrBranch {
     /// Path of another working tree that already has the branch checked out.
     pub worktree: Option<String>,
 }
+
+/// An AI provider CLI that can draft commit messages (experimental).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct AiProvider {
+    pub id: String,
+    pub label: String,
+    /// The CLI was found on `PATH`.
+    pub available: bool,
+}
+
+/// A drafted commit message, split the way the commit box is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../../src/lib/ipc/bindings/")]
+pub struct CommitSuggestion {
+    pub summary: String,
+    pub description: String,
+}

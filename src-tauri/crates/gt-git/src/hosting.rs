@@ -520,6 +520,7 @@ impl Repo {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
+        let started = Instant::now();
         let mut child = cmd.spawn().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => CliError::Missing,
             _ => CliError::Failed(e.to_string()),
@@ -527,7 +528,12 @@ impl Repo {
         // Both pipes are drained while waiting: a long listing would otherwise fill one and stall the CLI.
         let out = drain(child.stdout.take());
         let err = drain(child.stderr.take());
-        let started = Instant::now();
+        let log_args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let log = |code: Option<i32>, stderr: &str| {
+            self.git
+                .log()
+                .record_cli(program, &log_args, &self.root, started, code, stderr)
+        };
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
@@ -545,6 +551,7 @@ impl Repo {
                     }
                     let _ = child.kill();
                     let _ = child.wait();
+                    log(None, &format!("timed out after {}s", timeout.as_secs()));
                     return Err(CliError::TimedOut);
                 }
                 Ok(None) => std::thread::sleep(Duration::from_millis(40)),
@@ -552,10 +559,12 @@ impl Repo {
             }
         };
         let out = out.join().unwrap_or_default();
+        let stderr = err.join().unwrap_or_default();
+        log(status.code(), &stderr);
         if status.success() {
             Ok(out)
         } else {
-            Err(CliError::Failed(err.join().unwrap_or_default().trim().to_string()))
+            Err(CliError::Failed(stderr.trim().to_string()))
         }
     }
 }

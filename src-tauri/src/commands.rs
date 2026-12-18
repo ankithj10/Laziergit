@@ -3,11 +3,11 @@
 
 use crate::state::{AppState, RepoHandle};
 use gt_core::{
-    AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult, CommandSet,
-    CommitEntry, CommitFile, Comparison, ConflictFile, DiffOptions, DiffSpec, EditorPreset, FileDiff, HostingInfo,
-    HunkSelection, OpProgress, OrphanBranch, PrBody, PrBranch, PrDetails, PrInbox, PrState, PrWaitingReport,
-    ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection, StackBranch, StashEntry, Submodule,
-    TagEntry, TodoItem, UndoState, UpdateInfo, Worktree,
+    AiProvider, AppError, AppResult, BisectState, BlameLine, BlobDiff, BranchEntry, CommandRecord, CommandResult,
+    CommandSet, CommitEntry, CommitFile, CommitSuggestion, Comparison, ConflictFile, DiffOptions, DiffSpec,
+    EditorPreset, FileDiff, HostingInfo, HunkSelection, OpProgress, OrphanBranch, PrBody, PrBranch, PrDetails, PrInbox,
+    PrState, PrWaitingReport, ReflogEntry, RemoteEntry, RemoteTag, RepoStatus, Resolution, Selection, StackBranch,
+    StashEntry, Submodule, TagEntry, TodoItem, UndoState, UpdateInfo, Worktree,
 };
 use gt_git::OpControl;
 use std::collections::HashMap;
@@ -1540,6 +1540,25 @@ pub async fn open_in_editor(
 ) -> AppResult<()> {
     let handle = state.get(&root)?;
     blocking(move || handle.repo.open_in_editor(&preset, &path, line)).await
+}
+
+/// Experimental: the AI provider CLIs this app knows how to drive, and whether each is installed.
+#[tauri::command]
+pub async fn list_ai_providers() -> Vec<AiProvider> {
+    tauri::async_runtime::spawn_blocking(gt_git::ai::providers)
+        .await
+        .unwrap_or_default()
+}
+
+/// Experimental: draft a commit message for the staged changes with the named provider's CLI.
+#[tauri::command]
+pub async fn suggest_commit_message(
+    state: State<'_, AppState>,
+    root: String,
+    provider: String,
+) -> AppResult<CommitSuggestion> {
+    let handle = state.get(&root)?;
+    blocking(move || handle.repo.suggest_commit_message(&provider)).await
 }
 
 #[tauri::command]

@@ -46,6 +46,8 @@ import type { TodoItem } from './bindings/TodoItem';
 import type { BlobDiff } from './bindings/BlobDiff';
 import type { CommandResult } from './bindings/CommandResult';
 import type { CommandSet } from './bindings/CommandSet';
+import type { AiProvider } from './bindings/AiProvider';
+import type { CommitSuggestion } from './bindings/CommitSuggestion';
 import type { EditorPreset } from './bindings/EditorPreset';
 import type { HostingInfo } from './bindings/HostingInfo';
 import type { PrState } from './bindings/PrState';
@@ -57,7 +59,7 @@ import type { PrBranch } from './bindings/PrBranch';
 import type { Selection } from './bindings/Selection';
 import type { UpdateInfo } from './bindings/UpdateInfo';
 
-export type { BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrBranch, PrInbox, PrState, Selection, UpdateInfo };
+export type { AiProvider, CommitSuggestion, BlobDiff, CommandResult, CommandSet, EditorPreset, HostingInfo, PrBranch, PrInbox, PrState, Selection, UpdateInfo };
 export type { CustomCommand } from './bindings/CustomCommand';
 export type { CommandPrompt } from './bindings/CommandPrompt';
 export type { CommandContext } from './bindings/CommandContext';
@@ -225,6 +227,8 @@ export const ipc = {
     invoke<PrBranch>('prepare_pr_branch', { root, number, url, head, fork }),
   openPullRequest: (root: string, url: string) => invoke<void>('open_pull_request', { root, url }),
   editors: () => invoke<EditorPreset[]>('list_editors'),
+  aiProviders: () => invoke<AiProvider[]>('list_ai_providers'),
+  suggestCommitMessage: (root: string, provider: string) => invoke<CommitSuggestion>('suggest_commit_message', { root, provider }),
   checkUpdate: () => invoke<UpdateInfo>('check_update'),
   /** Resolves just before the app exits and the new version starts. */
   installUpdate: (version: string) => invoke<void>('install_update', { version }),

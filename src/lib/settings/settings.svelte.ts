@@ -14,6 +14,9 @@ const KEY = 'lazier-git.settings';
 /** Seconds between background fetches the settings offer. */
 export const AUTO_FETCH_CHOICES = [60, 180, 300, 900];
 
+/** The AI provider ids the backend can drive. */
+export const AI_PROVIDERS = ['claude', 'codex', 'copilot'] as const;
+
 export type DiffMode = 'unified' | 'split' | 'inline';
 export type Density = 'comfortable' | 'compact';
 
@@ -34,6 +37,10 @@ export interface SettingsData {
   /** Side panel sections that are shown, in order. */
   /** Editor preset id for "Open in editor" (see the backend's preset list). */
   editor: string;
+  /** Experimental: let an AI provider's CLI draft commit messages. Off by default: it sends the staged diff to that provider. */
+  aiCommit: boolean;
+  /** Which AI provider CLI drafts them: `claude`, `codex` or `copilot`. */
+  aiProvider: string;
   /** Ask the GitHub CLI for pull request status. Off by default: it runs an external program. */
   showPrState: boolean;
   /** Check for review requests in the background. Only applies while `showPrState` is on; no config file sets it. */
@@ -62,6 +69,8 @@ export const DEFAULTS: SettingsData = {
   syntaxHighlight: true,
   density: 'comfortable',
   editor: 'default',
+  aiCommit: false,
+  aiProvider: 'claude',
   showPrState: false,
   prAutoRefresh: false,
   prImages: false,
@@ -95,6 +104,8 @@ export function parseSettings(raw: string | null): SettingsData {
     if (typeof v.syntaxHighlight === 'boolean') out.syntaxHighlight = v.syntaxHighlight;
     if (oneOf(v.density, ['comfortable', 'compact'] as const)) out.density = v.density;
     if (typeof v.editor === 'string' && /^[a-z0-9+-]{1,30}$/.test(v.editor)) out.editor = v.editor;
+    if (typeof v.aiCommit === 'boolean') out.aiCommit = v.aiCommit;
+    if (oneOf(v.aiProvider, AI_PROVIDERS)) out.aiProvider = v.aiProvider;
     if (typeof v.showPrState === 'boolean') out.showPrState = v.showPrState;
     if (typeof v.prAutoRefresh === 'boolean') out.prAutoRefresh = v.prAutoRefresh;
     if (typeof v.prImages === 'boolean') out.prImages = v.prImages;

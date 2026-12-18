@@ -194,6 +194,8 @@ pub fn run() {
             commands::open_pull_request,
             commands::list_editors,
             commands::open_in_editor,
+            commands::list_ai_providers,
+            commands::suggest_commit_message,
             commands::blob_diff,
             commands::list_custom_commands,
             commands::config_layers,

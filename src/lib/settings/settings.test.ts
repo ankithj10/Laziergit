@@ -97,3 +97,11 @@ describe('config layers', () => {
     expect(settings.data.density).toBe('comfortable');
   });
 });
+
+describe('experimental AI commit messages', () => {
+  it('is off by default and only accepts known providers', () => {
+    expect(DEFAULTS.aiCommit).toBe(false);
+    expect(parseSettings(JSON.stringify({ aiCommit: true, aiProvider: 'codex' }))).toMatchObject({ aiCommit: true, aiProvider: 'codex' });
+    expect(parseSettings(JSON.stringify({ aiCommit: 'yes', aiProvider: 'rm -rf' }))).toMatchObject({ aiCommit: false, aiProvider: 'claude' });
+  });
+});

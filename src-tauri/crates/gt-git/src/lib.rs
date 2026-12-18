@@ -1,6 +1,7 @@
 //! Git CLI runner and parsers. Git is always driven through argv vectors, never a shell
 //! (the one exception is `shell`, for command lines the user types themselves).
 
+pub mod ai;
 pub mod askpass;
 pub mod bisect;
 pub mod blobs;

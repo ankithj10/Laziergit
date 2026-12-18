@@ -38,6 +38,27 @@ impl CommandLog {
         q.push_back(rec);
     }
 
+    /// Log a non-git program (a hosting or AI CLI). Arguments and stderr are redacted and capped like git's.
+    pub(crate) fn record_cli(
+        &self,
+        program: &str,
+        args: &[String],
+        cwd: &Path,
+        started: Instant,
+        exit_code: Option<i32>,
+        stderr: &str,
+    ) {
+        self.push(CommandRecord {
+            argv: std::iter::once(program.to_string())
+                .chain(args.iter().map(|a| redact(a)))
+                .collect(),
+            cwd: cwd.display().to_string(),
+            duration_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
+            exit_code,
+            stderr: truncate(&redact(stderr), STDERR_LOG_LIMIT),
+        });
+    }
+
     pub fn snapshot(&self) -> Vec<CommandRecord> {
         self.0
             .lock()

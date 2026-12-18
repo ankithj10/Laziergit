@@ -9,6 +9,10 @@
   import { menu } from '../lib/stores/menu.svelte';
   import { t } from '../lib/i18n';
   import { repo } from '../lib/stores/repo.svelte';
+  import { settings } from '../lib/settings/settings.svelte';
+  import { errorMessage, ipc } from '../lib/ipc';
+  import Icon from '../lib/ui/Icon.svelte';
+  import Spinner from '../lib/ui/Spinner.svelte';
   import ConflictView from '../lib/ui/ConflictView.svelte';
   import DiffView from '../lib/ui/DiffView.svelte';
 
@@ -102,6 +106,30 @@
 
   // The selected conflicted file, if it is still in conflict.
   const conflictEntry = $derived(selected ? (groups.conflicted.find((e) => e.path === selected!.path) ?? null) : null);
+
+  // Experimental: ask the chosen AI CLI to draft the message for what is staged.
+  let drafting = $state(false);
+  async function draftMessage() {
+    const root = repo.root;
+    if (!root || drafting || !groups.staged.length) return;
+    const before = { summary, description };
+    drafting = true;
+    try {
+      const s = await ipc.suggestCommitMessage(root, settings.data.aiProvider);
+      if (repo.root !== root) return;
+      if (summary !== before.summary || description !== before.description) {
+        repo.notify('Draft discarded: you changed the message while it was being written');
+        return;
+      }
+      summary = s.summary;
+      description = s.description;
+      repo.error = null;
+    } catch (e) {
+      if (repo.root === root) repo.error = errorMessage(e);
+    } finally {
+      drafting = false;
+    }
+  }
 
   async function commit() {
     if (!canCommit) return;
@@ -317,7 +345,14 @@
     <div class="compose" class:open={!!(summary || description || amend || noVerify)}>
       <div class="row"><span class="mono lbl">STAGED</span><span class="mono num">{groups.staged.length} files</span></div>
       <div class="meter"><i style="width:{Math.min(100, (summary.length / 72) * 100)}%" class:over={summary.length > 50}></i></div>
-      <input bind:this={summaryEl} bind:value={summary} onkeydown={onSummaryKey} placeholder="Summary" maxlength="72" aria-label="Commit summary" />
+      <div class="sumrow" class:has-ai={settings.data.aiCommit}>
+        <input bind:this={summaryEl} bind:value={summary} onkeydown={onSummaryKey} placeholder="Summary" maxlength="72" aria-label="Commit summary" />
+        {#if settings.data.aiCommit}
+          <button class="ai" disabled={drafting || repo.busy || groups.staged.length === 0} onclick={draftMessage} title="Draft a commit message from the staged changes with AI (experimental)" aria-label="Draft commit message with AI (experimental)">
+            {#if drafting}<Spinner size={15} />{:else}<Icon name="sparkle" size={16} />{/if}
+          </button>
+        {/if}
+      </div>
       <textarea bind:value={description} placeholder="Description (optional)" aria-label="Commit description"></textarea>
       <label class="amend"><input type="checkbox" bind:checked={amend} /> Amend last commit{amend ? ' (empty summary keeps message)' : ''}</label>
       <label class="amend" title="Skip pre-commit and commit-msg hooks"><input type="checkbox" bind:checked={noVerify} /> Skip hooks (--no-verify)</label>
@@ -381,6 +416,12 @@
   .compose input:not([type="checkbox"]), .compose textarea { width: 100%; background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 8px 10px; outline: 0; resize: none; }
   .compose input:focus, .compose textarea:focus { border-color: var(--amber-line); box-shadow: 0 0 0 3px var(--amber-soft); }
   .compose textarea { height: 62px; }
+  /* The AI button sits inside the right end of the summary field. */
+  .sumrow { position: relative; }
+  .sumrow.has-ai input:not([type="checkbox"]) { padding-right: 40px; }
+  .ai { position: absolute; top: 50%; right: 5px; width: 28px; height: 28px; transform: translateY(-50%); display: grid; place-items: center; border-radius: 6px; color: var(--amber); transition: background .12s; }
+  .ai:hover { background: var(--amber-soft); }
+  .ai[disabled] { opacity: .35; pointer-events: none; }
   .compose:not(.open):not(:focus-within) textarea, .compose:not(.open):not(:focus-within) .amend { display: none; }
   .amend { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; }
   .row { display: flex; align-items: center; }

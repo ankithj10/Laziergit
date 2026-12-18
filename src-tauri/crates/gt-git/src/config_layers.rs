@@ -45,6 +45,8 @@ const KEYS: &[(&str, Kind)] = &[
     ("sidebarWidth", Kind::Int),
     ("editor", Kind::Str),
     ("showPrState", Kind::Bool),
+    ("aiCommit", Kind::Bool),
+    ("aiProvider", Kind::Str),
     ("autoFetch", Kind::Bool),
     ("autoFetchAllTabs", Kind::Bool),
     ("autoFetchInterval", Kind::Int),
