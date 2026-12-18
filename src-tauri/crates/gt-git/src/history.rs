@@ -110,7 +110,11 @@ impl Repo {
         }
         let started = Instant::now();
         let result = self.git.read(&self.root, args);
-        if skip == 0 && search.is_none_or(str::is_empty) && path.is_none_or(str::is_empty) && started.elapsed() > SLOW_FIRST_PAGE {
+        if skip == 0
+            && search.is_none_or(str::is_empty)
+            && path.is_none_or(str::is_empty)
+            && started.elapsed() > SLOW_FIRST_PAGE
+        {
             self.ensure_commit_graph();
         }
         match result {
