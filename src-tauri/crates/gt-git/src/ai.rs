@@ -84,8 +84,8 @@ struct Attempt {
 }
 
 /// The command lines for a provider. Pure so it can be tested without launching anything.
-/// `data` is the diff and recent subjects; `flatten` joins lines for launchers that cannot take newlines in an argument.
-fn attempts(id: &str, data: &str, scratch: &Path, flatten: bool) -> Vec<Attempt> {
+/// `data` is the diff and recent subjects. Every provider gets it on stdin: Windows `.cmd` launchers (npm installs) cannot take a large, arbitrary argument.
+fn attempts(id: &str, data: &str, scratch: &Path) -> Vec<Attempt> {
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     let full = format!("{INSTRUCTIONS}\n\n{data}");
     match id {
@@ -141,14 +141,12 @@ fn attempts(id: &str, data: &str, scratch: &Path, flatten: bool) -> Vec<Attempt>
                 },
             ]
         }
-        "copilot" => {
-            let prompt = if flatten { full.replace(['\r', '\n'], " ") } else { full };
-            vec![Attempt {
-                args: vec!["-s".into(), "-p".into(), prompt],
-                stdin: None,
-                out_file: None,
-            }]
-        }
+        // No `-p`: Copilot ignores piped input when a prompt argument is given.
+        "copilot" => vec![Attempt {
+            args: s(&["-s"]),
+            stdin: Some(full),
+            out_file: None,
+        }],
         _ => Vec::new(),
     }
 }
@@ -469,13 +467,9 @@ impl Repo {
         // An empty folder keeps the CLI from loading this project's CLAUDE.md, AGENTS.md or similar.
         let scratch = std::env::temp_dir().join("lazier-git-ai");
         std::fs::create_dir_all(&scratch).map_err(|e| AppError::Unknown(e.to_string()))?;
-        let is_batch = exe
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
 
         let mut last = String::new();
-        for a in attempts(provider, &data, &scratch, is_batch) {
+        for a in attempts(provider, &data, &scratch) {
             let ran = run(&exe, &a, &scratch, self.git.log());
             let text = match &ran {
                 Ok(r) if r.code == 0 => a
@@ -560,15 +554,15 @@ mod tests {
         assert_eq!(data, "Recent subjects:\na\nb\n\nDiff:\n# f\n+x\n");
         assert!(INSTRUCTIONS.len() < 320);
         let scratch = Path::new("/tmp");
-        let c = attempts("claude", &data, scratch, false);
+        let c = attempts("claude", &data, scratch);
         assert_eq!(c.len(), 2);
         assert!(c[0].args.contains(&"--system-prompt".to_string()) && c[0].stdin.as_deref() == Some(data.as_str()));
         assert_eq!(c[1].args, ["-p"]);
-        let x = attempts("codex", &data, scratch, false);
+        let x = attempts("codex", &data, scratch);
         assert!(x[0].out_file.is_some() && x[0].args.last().map(String::as_str) == Some("-"));
-        let g = attempts("copilot", &data, scratch, true);
-        assert!(g[0].stdin.is_none() && !g[0].args[2].contains('\n'));
-        assert!(attempts("rm", &data, scratch, false).is_empty());
+        let g = attempts("copilot", &data, scratch);
+        assert!(g[0].args == ["-s"] && g[0].stdin.as_deref().is_some_and(|t| t.contains(INSTRUCTIONS)));
+        assert!(attempts("rm", &data, scratch).is_empty());
     }
 
     #[test]
